@@ -360,7 +360,7 @@ class MainWindow(QMainWindow):
         QMessageBox.warning(self, "Couldn't load the PoB2 build", message)
 
     def _refresh_full_build(self) -> None:
-        if not self.pob_ready or self.pob_thread is None or not self.pob_thread.isRunning():
+        if self.pob_thread is None or not self.pob_thread.isRunning():
             self.pob_status.setText("Load your PoB2 build before refreshing it.")
             return
         self.refresh_build_button.setEnabled(False)
@@ -380,7 +380,7 @@ class MainWindow(QMainWindow):
         level = info.get("level")
         main_skill = info.get("main_skill") or info.get("main_skill_name") or "Main skill not identified"
         level_text = f" · Level {level}" if level is not None else ""
-        self.character_summary.setText(f"{name} · {class_name}{level_text}\\nMain skill: {main_skill}")
+        self.character_summary.setText(f"{name} · {class_name}{level_text}\nMain skill: {main_skill}")
         refreshed = datetime.now().astimezone().strftime("%b %d, %Y at %I:%M:%S %p %Z")
         self.build_freshness_label.setText(f"Last full refresh: {refreshed}. Saved PoB2 build reloaded and calculations reinitialized.")
         self.pob_status.setText("Full build refresh complete. ExileIQ is ready for item checks.")
@@ -391,7 +391,7 @@ class MainWindow(QMainWindow):
 
     def _on_build_refresh_failed(self, message: str) -> None:
         self.pob_ready = False
-        self.refresh_build_button.setEnabled(False)
+        self.refresh_build_button.setEnabled(self.pob_thread is not None and self.pob_thread.isRunning())
         self.load_engine_button.setEnabled(True)
         self.readiness_label.setText("REFRESH FAILED")
         self.readiness_label.setStyleSheet("font-size: 15pt; font-weight: 700; color: #f0c36d;")
