@@ -41,9 +41,12 @@ jobs:
       - name: Build portable app folder
         shell: pwsh
         run: |
-          pyinstaller --noconfirm --clean --windowed --name ExileIQ --paths src --paths vendor/exilelens/src --collect-submodules exilelens --collect-all PySide6 --collect-all pynput --add-data "vendor/exilelens/runtime/lua;runtime/lua" src/exileiq/app.py
-      - name: Include third-party notices
-        run: Copy-Item THIRD_PARTY_NOTICES.md dist/ExileIQ/THIRD_PARTY_NOTICES.md
+          pyinstaller --noconfirm --clean --windowed --name ExileIQ --paths src --paths vendor/exilelens/src --hidden-import exilelens.worker --collect-submodules exilelens.items --hidden-import PySide6.QtCore --hidden-import PySide6.QtGui --hidden-import PySide6.QtWidgets --collect-all pynput --add-data "vendor/exilelens/runtime/lua;runtime/lua" src/exileiq/app.py
+      - name: Include user documentation and third-party notices
+        run: |
+          Copy-Item README.md dist/ExileIQ/README.md
+          Copy-Item docs/USER_SETUP.md dist/ExileIQ/QUICK_SETUP.md
+          Copy-Item THIRD_PARTY_NOTICES.md dist/ExileIQ/THIRD_PARTY_NOTICES.md
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:
