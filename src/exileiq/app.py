@@ -15,6 +15,18 @@ def _prepare_engine_imports() -> None:
 def main() -> int:
     _prepare_engine_imports()
 
+    if "--exileiq-package-smoke" in sys.argv:
+        # CI runs this against the frozen folder to prove worker modules and
+        # bundled Lua assets are present before publishing the artifact.
+        from exilelens.engine import Engine  # noqa: F401
+        from exilelens.worker import run_worker_entrypoint  # noqa: F401
+        from exileiq.pob_runtime import Pob2Runtime  # noqa: F401
+
+        bundle_root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
+        if not (bundle_root / "runtime" / "lua" / "bridge.lua").is_file():
+            raise RuntimeError("Packaged PoB2 Lua bridge is missing.")
+        return 0
+
     # The persistent PoB2 subprocess re-enters the frozen executable with this
     # argument. Dispatch to ExileLens' worker before creating any Qt UI.
     if "--exilelens-worker" in sys.argv:
