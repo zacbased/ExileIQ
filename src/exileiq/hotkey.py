@@ -1,10 +1,11 @@
 """Opt-in Windows foreground-game hotkey and one-shot item capture.
 
 A manual hotkey checks the foreground title, sends one Ctrl+C request to the
-game, then asks the Qt main thread to read the clipboard exactly once.
+game, and reads clipboard text once only if Windows reports it changed.
 """
 from __future__ import annotations
 
+import ctypes
 import sys
 
 from PySide6.QtCore import QObject, QTimer, Signal
@@ -19,8 +20,6 @@ except ImportError:  # pragma: no cover - optional runtime dependency
 def foreground_window_title() -> str:
     if sys.platform != "win32":
         return ""
-    import ctypes
-
     user32 = ctypes.windll.user32
     hwnd = user32.GetForegroundWindow()
     length = user32.GetWindowTextLengthW(hwnd)
@@ -29,10 +28,17 @@ def foreground_window_title() -> str:
     return buffer.value
 
 
+def clipboard_sequence_number() -> int:
+    """Return Windows clipboard change metadata without reading clipboard text."""
+    if sys.platform != "win32":
+        return 0
+    return int(ctypes.windll.user32.GetClipboardSequenceNumber())
+
+
 class HotkeyService(QObject):
     item_captured = Signal(str)
     status_changed = Signal(str)
-    capture_requested = Signal()
+    capture_requested = Signal(int)
 
     def __init__(self) -> None:
         super().__init__()
@@ -74,6 +80,7 @@ class HotkeyService(QObject):
         if self._controller is None:
             self.status_changed.emit("Keyboard capture is unavailable.")
             return
+        sequence_before = clipboard_sequence_number()
         # One manually-triggered game action: request the hovered item text.
         try:
             self._controller.press(keyboard.Key.ctrl)
@@ -81,11 +88,15 @@ class HotkeyService(QObject):
         finally:
             self._controller.release("c")
             self._controller.release(keyboard.Key.ctrl)
-        self.capture_requested.emit()
+        self.capture_requested.emit(sequence_before)
 
-    def _read_clipboard_after_game_copy(self) -> None:
-        QTimer.singleShot(180, self._read_clipboard_once)
+    def _read_clipboard_after_game_copy(self, sequence_before: int) -> None:
+        QTimer.singleShot(180, lambda: self._read_clipboard_once(sequence_before))
 
-    def _read_clipboard_once(self) -> None:
-        text = QGuiApplication.clipboard().text()  # One read per manual key press.
+    def _read_clipboard_once(self, sequence_before: int) -> None:
+        if clipboard_sequence_number() == sequence_before:
+            self.item_captured.emit("")
+            self.status_changed.emit("The game did not copy an item. Hover an item and try again.")
+            return
+        text = QGuiApplication.clipboard().text()  # One content read per manual hotkey press.
         self.item_captured.emit(text)
