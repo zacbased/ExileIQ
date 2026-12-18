@@ -9,7 +9,13 @@ from exileiq.models import ComparisonResult, ParsedItem
 
 class ItemOverlay(QWidget):
     def __init__(self) -> None:
-        super().__init__(None, Qt.WindowType.Tool | Qt.WindowType.WindowStaysOnTopHint)
+        flags = (
+            Qt.WindowType.Tool
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.WindowDoesNotAcceptFocus
+        )
+        super().__init__(None, flags)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
         self.setWindowTitle("ExileIQ Item Check")
         self.setMinimumWidth(340)
         self.setMaximumWidth(420)
