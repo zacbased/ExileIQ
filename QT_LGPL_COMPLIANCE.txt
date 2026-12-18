@@ -1,0 +1,17 @@
+EXILEIQ QT / PYSIDE6 LGPL NOTICE
+
+ExileIQ uses PySide6 6.11.2 and Qt 6.11.2 under LGPL-3.0-only.
+The application is distributed as a PyInstaller one-folder build. Qt and
+PySide6 shared libraries remain separate files under _internal; ExileIQ does
+not modify them. The corresponding LGPL license text and Qt third-party
+attributions are included in third_party_licenses/qt.
+
+The Qt source archives corresponding to this build are publicly available:
+Qt Base 6.11.2:
+https://download.qt.io/official_releases/qt/6.11/6.11.2/submodules/qtbase-everywhere-src-6.11.2.tar.xz
+
+Qt for Python / PySide6 6.11.2:
+https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.11.2-src/pyside-setup-everywhere-src-6.11.2.tar.xz
+
+Users may replace the separate LGPL libraries with interface-compatible
+versions as permitted by the LGPL. No modifications to Qt or PySide6 are made.
