@@ -20,6 +20,7 @@ def foreground_window_title() -> str:
     if sys.platform != "win32":
         return ""
     import ctypes
+
     user32 = ctypes.windll.user32
     hwnd = user32.GetForegroundWindow()
     length = user32.GetWindowTextLengthW(hwnd)
@@ -49,8 +50,13 @@ class HotkeyService(QObject):
             return False
         if self._listener is not None:
             self.stop()
-        self._listener = keyboard.GlobalHotKeys({shortcut: self._on_hotkey})
-        self._listener.start()
+        try:
+            self._listener = keyboard.GlobalHotKeys({shortcut: self._on_hotkey})
+            self._listener.start()
+        except Exception as exc:  # OS permissions and hook conflicts vary by machine.
+            self._listener = None
+            self.status_changed.emit(f"Couldn't start the hotkey: {exc}")
+            return False
         self.status_changed.emit("Hotkey active: Ctrl+Shift+I")
         return True
 
@@ -69,10 +75,12 @@ class HotkeyService(QObject):
             self.status_changed.emit("Keyboard capture is unavailable.")
             return
         # One manually-triggered game action: request the hovered item text.
-        self._controller.press(keyboard.Key.ctrl)
-        self._controller.press("c")
-        self._controller.release("c")
-        self._controller.release(keyboard.Key.ctrl)
+        try:
+            self._controller.press(keyboard.Key.ctrl)
+            self._controller.press("c")
+        finally:
+            self._controller.release("c")
+            self._controller.release(keyboard.Key.ctrl)
         self.capture_requested.emit()
 
     def _read_clipboard_after_game_copy(self) -> None:
