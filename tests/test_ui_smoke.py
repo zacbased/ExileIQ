@@ -31,5 +31,7 @@ def test_main_window_constructs_and_closes(monkeypatch, tmp_path):
     window = MainWindow()
     assert window.windowTitle() == "ExileIQ"
     assert window.load_engine_button.text() == "Load calculation engine"
+    assert window.refresh_build_button.text() == "Update Full Build"
+    assert not window.refresh_build_button.isEnabled()
     assert not window.pob_ready
     window.close()
