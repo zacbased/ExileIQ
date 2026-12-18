@@ -59,9 +59,8 @@ class Pob2Runtime:
         This is the explicit user-requested full refresh. Recreating the worker ensures
         PoB2 recalculates the baseline instead of merely trusting the cached revision.
         """
-        if self.engine is None:
-            raise RuntimeError("The PoB2 engine has not been started.")
-        self.engine.shutdown()
+        if self.engine is not None:
+            self.engine.shutdown()
         self.engine = None
         self.cache = ItemPipelineCache()
         engine = Engine(PobConfig(self.pob_path), use_subprocess=True)
