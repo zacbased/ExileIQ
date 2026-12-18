@@ -9,17 +9,18 @@ import sys
 from pathlib import Path
 from typing import Any
 
+IS_FROZEN = bool(getattr(sys, "frozen", False))
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
-ENGINE_ROOT = REPOSITORY_ROOT / "vendor" / "exilelens"
+ENGINE_ROOT = Path(getattr(sys, "_MEIPASS", REPOSITORY_ROOT)) if IS_FROZEN else REPOSITORY_ROOT / "vendor" / "exilelens"
 ENGINE_SOURCE = ENGINE_ROOT / "src"
 
-if not (ENGINE_SOURCE / "exilelens" / "engine.py").is_file():
+if not IS_FROZEN and not (ENGINE_SOURCE / "exilelens" / "engine.py").is_file():
     raise RuntimeError(
         "The PoB2 evaluation engine is missing. Clone ExileIQ with "
         "'git clone --recurse-submodules' so vendor/exilelens is downloaded."
     )
 
-if str(ENGINE_SOURCE) not in sys.path:
+if not IS_FROZEN and str(ENGINE_SOURCE) not in sys.path:
     sys.path.insert(0, str(ENGINE_SOURCE))
 
 from exilelens.config import PobConfig, detect_common_pob_installation, validate_pob_path  # noqa: E402
