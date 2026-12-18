@@ -347,9 +347,6 @@ class MainWindow(QMainWindow):
             value = self.settings.value(f"features/{key}")
             if value is not None:
                 control.setChecked(str(value).lower() in {"true", "1", "yes"})
-        if self.hotkey_toggle.isChecked():
-            self._toggle_hotkey(True)
-
     def _save_settings(self) -> None:
         controls = {
             "compact_overlay": self.compact_overlay,
