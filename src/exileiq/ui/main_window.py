@@ -110,8 +110,9 @@ class MainWindow(QMainWindow):
             self.nav_buttons.append(button)
             self.stack.addWidget(page)
         side.addStretch(1)
-        foot = QLabel("INDEPENDENT FAN PROJECT\nNot affiliated with GGG.")
+        foot = QLabel("INDEPENDENT FAN PROJECT\nThis product isn't affiliated with or endorsed by Grinding Gear Games in any way.")
         foot.setObjectName("muted")
+        foot.setWordWrap(True)
         side.addWidget(foot)
 
         content = QWidget()
