@@ -1,19 +1,18 @@
 """Opt-in Windows foreground-game hotkey and one-shot item capture.
 
-The hotkey is manually invoked, checks the foreground window, sends one Ctrl+C
-request, and reads the clipboard once. It never polls or watches the clipboard.
+A manual hotkey checks the foreground title, sends one Ctrl+C request to the
+game, then asks the Qt main thread to read the clipboard exactly once.
 """
 from __future__ import annotations
 
 import sys
-from typing import Callable
 
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtGui import QGuiApplication
 
 try:
     from pynput import keyboard
-except ImportError:  # pragma: no cover - depends on optional runtime install
+except ImportError:  # pragma: no cover - optional runtime dependency
     keyboard = None
 
 
@@ -32,12 +31,13 @@ def foreground_window_title() -> str:
 class HotkeyService(QObject):
     item_captured = Signal(str)
     status_changed = Signal(str)
+    capture_requested = Signal()
 
-    def __init__(self, callback: Callable[[str], None] | None = None) -> None:
+    def __init__(self) -> None:
         super().__init__()
         self._listener = None
-        self._callback = callback
         self._controller = keyboard.Controller() if keyboard else None
+        self.capture_requested.connect(self._read_clipboard_after_game_copy)
 
     @property
     def available(self) -> bool:
@@ -45,7 +45,7 @@ class HotkeyService(QObject):
 
     def start(self, shortcut: str = "<ctrl>+<shift>+i") -> bool:
         if not self.available:
-            self.status_changed.emit("Global hotkey requires Windows and pynput.")
+            self.status_changed.emit("The global item hotkey is available on Windows only.")
             return False
         if self._listener is not None:
             self.stop()
@@ -61,24 +61,23 @@ class HotkeyService(QObject):
         self.status_changed.emit("Hotkey stopped.")
 
     def _on_hotkey(self) -> None:
-        title = foreground_window_title()
-        normalized = title.casefold()
-        if "path of exile" not in normalized:
+        title = foreground_window_title().casefold()
+        if "path of exile" not in title:
             self.status_changed.emit("Open Path of Exile 2 and hover an item first.")
             return
         if self._controller is None:
             self.status_changed.emit("Keyboard capture is unavailable.")
             return
-        # One manually-triggered game action: ask the game to copy the hovered item.
+        # One manually-triggered game action: request the hovered item text.
         self._controller.press(keyboard.Key.ctrl)
         self._controller.press("c")
         self._controller.release("c")
         self._controller.release(keyboard.Key.ctrl)
+        self.capture_requested.emit()
+
+    def _read_clipboard_after_game_copy(self) -> None:
         QTimer.singleShot(180, self._read_clipboard_once)
 
     def _read_clipboard_once(self) -> None:
-        clipboard = QGuiApplication.clipboard()
-        text = clipboard.text()  # Exactly one clipboard read per manual hotkey press.
+        text = QGuiApplication.clipboard().text()  # One read per manual key press.
         self.item_captured.emit(text)
-        if self._callback:
-            self._callback(text)
