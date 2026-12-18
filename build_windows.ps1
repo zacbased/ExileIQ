@@ -9,6 +9,6 @@ py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 .\.venv\Scripts\python.exe -m pytest
-.\.venv\Scripts\pyinstaller.exe --noconfirm --clean --windowed --name ExileIQ --paths src --paths vendor/exilelens/src --collect-submodules exilelens --collect-all PySide6 --collect-all pynput --add-data "vendor/exilelens/runtime/lua;runtime/lua" src\exileiq\app.py
+.\.venv\Scripts\pyinstaller.exe --noconfirm --clean --windowed --name ExileIQ --paths src --paths vendor/exilelens/src --hidden-import exilelens.worker --collect-submodules exilelens.items --hidden-import PySide6.QtCore --hidden-import PySide6.QtGui --hidden-import PySide6.QtWidgets --collect-all pynput --add-data "vendor/exilelens/runtime/lua;runtime/lua" src\exileiq\app.py
 Copy-Item THIRD_PARTY_NOTICES.md dist\ExileIQ\THIRD_PARTY_NOTICES.md
 Write-Host "Build complete: dist\ExileIQ\ExileIQ.exe" -ForegroundColor Green
