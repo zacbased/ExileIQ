@@ -65,5 +65,9 @@ class ItemOverlay(QWidget):
         warning_text = " · ".join(result.warnings) if result.warnings else "Item text captured once by your hotkey."
         self.warning.setText(warning_text)
         self.adjustSize()
+        screen = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
+        if screen is not None:
+            area = screen.availableGeometry()
+            self.move(area.right() - self.width() - 24, area.bottom() - self.height() - 72)
         self.show()
         self.raise_()
