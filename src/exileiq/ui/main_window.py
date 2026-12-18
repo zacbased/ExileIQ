@@ -62,6 +62,7 @@ class MainWindow(QMainWindow):
         self.setStyleSheet(DARK_STYLESHEET)
         self._build_ui()
         self._load_settings()
+        self._restore_saved_snapshot()
 
     def _card(self, title: str, description: str = "") -> tuple[QFrame, QVBoxLayout]:
         frame = QFrame()
@@ -223,8 +224,8 @@ class MainWindow(QMainWindow):
         overlay_card, overlay = self._card("In-game overlay", "Compact mode is recommended for normal play.")
         self.compact_overlay = QCheckBox("Use compact overlay")
         self.compact_overlay.setChecked(True)
-        self.detailed_overlay = QCheckBox("Show detailed stats when available")
-        self.pin_overlay = QCheckBox("Keep the result visible until I dismiss it")
+        self.detailed_overlay = QCheckBox("Show detailed stats when available (planned)")
+        self.pin_overlay = QCheckBox("Keep the result pinned until I dismiss it (planned)")
         self.hotkey_toggle = QCheckBox("Enable global item-check hotkey (Ctrl+Shift+I)")
         self.hotkey_toggle.setChecked(False)
         for control in (self.compact_overlay, self.detailed_overlay, self.pin_overlay, self.hotkey_toggle):
@@ -233,12 +234,12 @@ class MainWindow(QMainWindow):
         layout.addWidget(overlay_card)
 
         optional_card, optional = self._card("Optional features", "Preferences are stored locally on this PC.")
-        self.history_toggle = QCheckBox("Save local item-check history")
-        self.history_toggle.setChecked(True)
-        self.build_health_toggle = QCheckBox("Show build health on the dashboard")
-        self.build_health_toggle.setChecked(True)
+        self.history_toggle = QCheckBox("Save local item-check history (planned)")
+        self.history_toggle.setChecked(False)
+        self.build_health_toggle = QCheckBox("Show build health on the dashboard (planned)")
+        self.build_health_toggle.setChecked(False)
         self.background_refresh_toggle = QCheckBox("Refresh character in the background (future feature)")
-        self.sound_toggle = QCheckBox("Play a sound when an item check finishes")
+        self.sound_toggle = QCheckBox("Play a sound when an item check finishes (planned)")
         self.startup_toggle = QCheckBox("Start ExileIQ when Windows starts (future feature)")
         for control in (self.history_toggle, self.build_health_toggle, self.background_refresh_toggle, self.sound_toggle, self.startup_toggle):
             optional.addWidget(control)
@@ -247,6 +248,25 @@ class MainWindow(QMainWindow):
         self.hotkey_toggle.toggled.connect(self._toggle_hotkey)
         layout.addStretch(1)
         return page
+
+    def _restore_saved_snapshot(self) -> None:
+        self.snapshot = self.snapshot_store.load()
+        if self.snapshot is None:
+            return
+        character = self.snapshot.character
+        if character.is_demo:
+            self._load_demo_characters()
+            index = self.character_combo.findData(character.id)
+            if index >= 0:
+                self.character_combo.setCurrentIndex(index)
+            self.character_status.setText(
+                f"{character.name} · {character.class_name} · Level {character.level}\\n"
+                f"League: {character.league} · Source: DEMO DATA\\nLast synced: {self.snapshot.synced_at}"
+            )
+            available = ", ".join(self.snapshot.available_fields) or "None"
+            unavailable = ", ".join(self.snapshot.unavailable_fields) or "None"
+            self.coverage_label.setText(f"Available: {available}\\nUnavailable: {unavailable}")
+            self.readiness_label.setText("DEMO PROFILE RESTORED")
 
     def _load_demo_characters(self) -> None:
         characters = self.demo_provider.list_characters()
