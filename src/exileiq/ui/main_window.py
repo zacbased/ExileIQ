@@ -1,22 +1,17 @@
-"""Friendly desktop dashboard for ExileIQ.
-
-The app uses a clearly labeled local demo provider until GGG grants ExileIQ
-its own OAuth registration. No sample character is represented as real data.
-"""
+"""ExileIQ desktop application: one-time PoB2 baseline setup + in-game item checks."""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QSettings
+from pathlib import Path
+
+from PySide6.QtCore import QSettings, QThread, Qt, Signal
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QMainWindow,
+    QCheckBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow,
     QMessageBox, QPushButton, QStackedWidget, QVBoxLayout, QWidget,
 )
 
-from exileiq.comparison import ComparisonEngine
 from exileiq.hotkey import HotkeyService
-from exileiq.item_parser import parse_item_text
 from exileiq.overlay import ItemOverlay
-from exileiq.providers.demo import DemoCharacterProvider
-from exileiq.snapshot_store import SnapshotStore
+from exileiq.pob_worker import PobWorker
 
 
 DARK_STYLESHEET = """
@@ -35,34 +30,38 @@ QPushButton#primary { background: #2878d0; border: 1px solid #398be5; color: whi
 QPushButton#primary:hover { background: #3489e8; }
 QPushButton#nav { text-align: left; padding: 11px 14px; border: 0; background: transparent; color: #b8c5d6; }
 QPushButton#nav:checked { background: #1a2b40; color: #80baff; border-left: 3px solid #3994f5; }
-QComboBox { background: #111a25; border: 1px solid #33465e; border-radius: 7px; padding: 8px; }
 QCheckBox { spacing: 10px; padding: 7px 2px; }
 QCheckBox::indicator { width: 17px; height: 17px; }
-QFrame#pill { background: #382d1b; border: 1px solid #6b542b; border-radius: 9px; }
 QLabel#warning { color: #f3c879; }
 """
 
 
 class MainWindow(QMainWindow):
+    initialize_requested = Signal(str, str)
+    evaluate_requested = Signal(str)
+    shutdown_requested = Signal()
+
     def __init__(self) -> None:
         super().__init__()
         self.settings = QSettings()
-        self.demo_provider = DemoCharacterProvider()
-        self.snapshot_store = SnapshotStore()
-        self.comparison_engine = ComparisonEngine()
-        self.snapshot = None
         self.overlay = ItemOverlay()
         self.hotkey = HotkeyService()
         self.hotkey.item_captured.connect(self._on_item_captured)
         self.hotkey.status_changed.connect(self._set_hotkey_status)
+        self.pob_thread: QThread | None = None
+        self.pob_worker: PobWorker | None = None
+        self.pob_ready = False
+        self.pob_path = ""
+        self.build_path = ""
 
         self.setWindowTitle("ExileIQ")
-        self.setMinimumSize(980, 680)
-        self.resize(1160, 760)
+        self.setMinimumSize(900, 620)
+        self.resize(1080, 720)
         self.setStyleSheet(DARK_STYLESHEET)
         self._build_ui()
         self._load_settings()
-        self._restore_saved_snapshot()
+        self._auto_detect_pob2()
+        self._restore_engine_selection()
 
     def _card(self, title: str, description: str = "") -> tuple[QFrame, QVBoxLayout]:
         frame = QFrame()
@@ -88,19 +87,19 @@ class MainWindow(QMainWindow):
 
         sidebar = QFrame()
         sidebar.setObjectName("sidebar")
-        sidebar.setFixedWidth(210)
+        sidebar.setFixedWidth(205)
         side = QVBoxLayout(sidebar)
         side.setContentsMargins(16, 24, 16, 20)
         brand = QLabel("EXILEIQ")
         brand.setStyleSheet("font-size: 20pt; font-weight: 800; letter-spacing: 2px; color: #75b7ff;")
         side.addWidget(brand)
-        tagline = QLabel("POE2 COMPANION")
+        tagline = QLabel("POE2 ITEM INTELLIGENCE")
         tagline.setObjectName("eyebrow")
         side.addWidget(tagline)
         side.addSpacing(32)
 
         self.stack = QStackedWidget()
-        pages = [("Overview", self._overview_page()), ("Character", self._character_page()), ("Settings", self._settings_page())]
+        pages = [("Overview", self._overview_page()), ("Settings", self._settings_page())]
         self.nav_buttons = []
         for index, (name, page) in enumerate(pages):
             button = QPushButton(name)
@@ -130,84 +129,77 @@ class MainWindow(QMainWindow):
         eyebrow = QLabel("YOUR POE2 COMPANION")
         eyebrow.setObjectName("eyebrow")
         layout.addWidget(eyebrow)
-        title = QLabel("Welcome to ExileIQ")
+        title = QLabel("Know before you equip.")
         title.setObjectName("heading")
         layout.addWidget(title)
-        intro = QLabel("A quick, clear answer to the question: is this item better for my character?")
+        intro = QLabel(
+            "ExileIQ runs Path of Building 2's real calculation engine locally. "
+            "Set your baseline once, then check items in-game with a hotkey."
+        )
         intro.setObjectName("muted")
+        intro.setWordWrap(True)
         layout.addWidget(intro)
-        layout.addSpacing(14)
+        layout.addSpacing(12)
 
-        banner, banner_box = self._card("Account connection is not enabled yet",
-            "GGG is currently unable to process new OAuth application registrations. ExileIQ will only enable real sign-in after it receives its own approved client.")
-        banner_box.addWidget(QLabel("You can explore the interface with clearly labeled demo characters. Demo data never produces real upgrade verdicts."))
-        layout.addWidget(banner)
+        setup, setup_box = self._card(
+            "1. Connect your local build",
+            "Select your Path of Building 2 installation and one saved PoB2 build. "
+            "You do not need to export or import again for every item.",
+        )
+        self.pob_path_label = QLabel("PoB2 installation: searching…")
+        self.pob_path_label.setObjectName("muted")
+        self.pob_path_label.setWordWrap(True)
+        setup_box.addWidget(self.pob_path_label)
+        choose_pob = QPushButton("Choose PoB2 folder")
+        choose_pob.clicked.connect(self._choose_pob_folder)
+        setup_box.addWidget(choose_pob, 0, Qt.AlignmentFlag.AlignLeft)
+        self.build_path_label = QLabel("Build: no saved PoB2 build selected")
+        self.build_path_label.setObjectName("muted")
+        self.build_path_label.setWordWrap(True)
+        setup_box.addWidget(self.build_path_label)
+        choose_build = QPushButton("Choose saved PoB2 build (.xml)")
+        choose_build.clicked.connect(self._choose_build_file)
+        setup_box.addWidget(choose_build, 0, Qt.AlignmentFlag.AlignLeft)
+        self.load_engine_button = QPushButton("Load calculation engine")
+        self.load_engine_button.setObjectName("primary")
+        self.load_engine_button.clicked.connect(self._start_pob_engine)
+        setup_box.addWidget(self.load_engine_button, 0, Qt.AlignmentFlag.AlignLeft)
+        self.pob_status = QLabel("Waiting for setup.")
+        self.pob_status.setObjectName("muted")
+        self.pob_status.setWordWrap(True)
+        setup_box.addWidget(self.pob_status)
+        layout.addWidget(setup)
 
-        actions = QHBoxLayout()
-        demo_card, demo_box = self._card("Try ExileIQ", "Explore the character dashboard and item-capture workflow with sample data.")
-        demo_button = QPushButton("Load demo characters")
-        demo_button.setObjectName("primary")
-        demo_button.clicked.connect(self._load_demo_characters)
-        demo_box.addWidget(demo_button, 0, Qt.AlignmentFlag.AlignLeft)
-        actions.addWidget(demo_card, 1)
-
-        status_card, status_box = self._card("In-game item checker", "Compact overlay is the primary experience.")
-        self.readiness_label = QLabel("NOT CONFIGURED")
+        workflow, workflow_box = self._card(
+            "2. Check items while playing",
+            "Once the build is loaded, launch Path of Exile 2, hover an item, and press Ctrl+Shift+I.",
+        )
+        self.readiness_label = QLabel("NOT READY")
         self.readiness_label.setStyleSheet("font-size: 15pt; font-weight: 700; color: #f0c36d;")
-        status_box.addWidget(self.readiness_label)
-        self.hotkey_status = QLabel("Enable the item hotkey in Settings when you're ready.")
+        workflow_box.addWidget(self.readiness_label)
+        self.hotkey_status = QLabel("Enable the global hotkey in Settings after loading your build.")
         self.hotkey_status.setObjectName("muted")
         self.hotkey_status.setWordWrap(True)
-        status_box.addWidget(self.hotkey_status)
-        actions.addWidget(status_card, 1)
-        layout.addLayout(actions)
+        workflow_box.addWidget(self.hotkey_status)
+        self.character_summary = QLabel("No PoB2 character loaded.")
+        self.character_summary.setObjectName("muted")
+        self.character_summary.setWordWrap(True)
+        workflow_box.addWidget(self.character_summary)
+        layout.addWidget(workflow)
 
-        preview, preview_box = self._card("What the in-game result looks like", "The compact overlay stays out of the way. Results remain UNCERTAIN until a real calculation engine is connected.")
-        preview_frame = QFrame()
-        preview_frame.setObjectName("hero")
-        preview_layout = QVBoxLayout(preview_frame)
-        top = QHBoxLayout()
-        label = QLabel("EXILEIQ  ·  ITEM CHECK")
-        label.setStyleSheet("color: #79baff; font-weight: 700;")
-        top.addWidget(label)
-        top.addStretch(1)
-        top.addWidget(QLabel("PREVIEW"))
-        preview_layout.addLayout(top)
-        preview_layout.addWidget(QLabel("Waiting for an item…"))
-        preview_layout.addWidget(QLabel("UPGRADE  /  DOWNGRADE  /  SIDEGRADE  /  UNCERTAIN"))
-        preview_box.addWidget(preview_frame)
-        layout.addWidget(preview)
-        layout.addStretch(1)
-        return page
-
-    def _character_page(self) -> QWidget:
-        page = QWidget()
-        layout = QVBoxLayout(page)
-        title = QLabel("Your character")
-        title.setObjectName("heading")
-        layout.addWidget(title)
-        desc = QLabel("Choose a profile, then sync its latest available data.")
-        desc.setObjectName("muted")
-        layout.addWidget(desc)
-        card, box = self._card("Character selection", "Demo profiles are sample data. Account-backed characters will appear here after official GGG authorization becomes available.")
-        self.character_combo = QComboBox()
-        self.character_combo.addItem("Load demo characters first")
-        box.addWidget(self.character_combo)
-        self.sync_button = QPushButton("Sync selected character")
-        self.sync_button.setObjectName("primary")
-        self.sync_button.setEnabled(False)
-        self.sync_button.clicked.connect(self._sync_selected_character)
-        box.addWidget(self.sync_button, 0, Qt.AlignmentFlag.AlignLeft)
-        self.character_status = QLabel("No character selected.")
-        self.character_status.setObjectName("muted")
-        self.character_status.setWordWrap(True)
-        box.addWidget(self.character_status)
-        layout.addWidget(card)
-        self.coverage_card, coverage = self._card("Data coverage", "Fields that are not supplied by the provider remain unavailable; ExileIQ does not invent missing stats.")
-        self.coverage_label = QLabel("No snapshot loaded.")
-        self.coverage_label.setWordWrap(True)
-        coverage.addWidget(self.coverage_label)
-        layout.addWidget(self.coverage_card)
+        note, note_box = self._card(
+            "How ExileIQ stays accurate",
+            "PoB2 measures the candidate against your equipped item. Missing mechanics, unsupported items, "
+            "or incomplete evidence are reported as UNCERTAIN or UNSUPPORTED — never guessed.",
+        )
+        note_label = QLabel(
+            "Your selected PoB2 XML is the baseline. If you change your gear, skills, or passives, save the "
+            "updated build in PoB2; ExileIQ detects the file revision and refreshes its calculation state."
+        )
+        note_label.setObjectName("muted")
+        note_label.setWordWrap(True)
+        note_box.addWidget(note_label)
+        layout.addWidget(note)
         layout.addStretch(1)
         return page
 
@@ -217,114 +209,217 @@ class MainWindow(QMainWindow):
         title = QLabel("Settings")
         title.setObjectName("heading")
         layout.addWidget(title)
-        desc = QLabel("Start simple. Turn on extra features only when you want them.")
+        desc = QLabel("Keep the in-game workflow simple. Enable only the features you want.")
         desc.setObjectName("muted")
         layout.addWidget(desc)
 
-        overlay_card, overlay = self._card("In-game overlay", "Compact mode is recommended. When enabled, ExileIQ reads the clipboard once after your manual hotkey press while PoE2 is the foreground window.")
-        self.compact_overlay = QCheckBox("Use compact overlay")
-        self.compact_overlay.setChecked(True)
-        self.detailed_overlay = QCheckBox("Show detailed stats when available (planned)")
-        self.pin_overlay = QCheckBox("Keep the result pinned until I dismiss it (planned)")
+        overlay_card, overlay = self._card(
+            "In-game item check",
+            "The hotkey only acts when Path of Exile is the foreground window. "
+            "Clipboard text is read once after a manual hotkey press.",
+        )
         self.hotkey_toggle = QCheckBox("Enable global item-check hotkey (Ctrl+Shift+I)")
         self.hotkey_toggle.setChecked(False)
-        for control in (self.compact_overlay, self.detailed_overlay, self.pin_overlay, self.hotkey_toggle):
-            overlay.addWidget(control)
-            control.toggled.connect(self._save_settings)
+        self.compact_overlay = QCheckBox("Use compact result overlay")
+        self.compact_overlay.setChecked(True)
+        overlay.addWidget(self.hotkey_toggle)
+        overlay.addWidget(self.compact_overlay)
+        self.hotkey_toggle.toggled.connect(self._toggle_hotkey)
+        self.compact_overlay.toggled.connect(self._save_settings)
         layout.addWidget(overlay_card)
 
-        optional_card, optional = self._card("Optional features", "Preferences are stored locally on this PC.")
-        self.history_toggle = QCheckBox("Save local item-check history (planned)")
+        data_card, data = self._card(
+            "Local data and privacy",
+            "Character build files and calculations stay on this PC. ExileIQ does not ask for your GGG password, "
+            "session cookie, or POESESSID.",
+        )
+        self.history_toggle = QCheckBox("Save local item-check history (not implemented yet)")
         self.history_toggle.setChecked(False)
-        self.build_health_toggle = QCheckBox("Show build health on the dashboard (planned)")
-        self.build_health_toggle.setChecked(False)
-        self.background_refresh_toggle = QCheckBox("Refresh character in the background (future feature)")
-        self.sound_toggle = QCheckBox("Play a sound when an item check finishes (planned)")
-        self.startup_toggle = QCheckBox("Start ExileIQ when Windows starts (future feature)")
-        for control in (self.history_toggle, self.build_health_toggle, self.background_refresh_toggle, self.sound_toggle, self.startup_toggle):
-            optional.addWidget(control)
-            control.toggled.connect(self._save_settings)
-        layout.addWidget(optional_card)
-        self.hotkey_toggle.toggled.connect(self._toggle_hotkey)
+        self.history_toggle.setEnabled(False)
+        data.addWidget(self.history_toggle)
+        layout.addWidget(data_card)
         layout.addStretch(1)
         return page
 
-    def _restore_saved_snapshot(self) -> None:
-        self.snapshot = self.snapshot_store.load()
-        if self.snapshot is None:
-            return
-        character = self.snapshot.character
-        if character.is_demo:
-            self._load_demo_characters()
-            index = self.character_combo.findData(character.id)
-            if index >= 0:
-                self.character_combo.setCurrentIndex(index)
-            self.character_status.setText(
-                f"{character.name} · {character.class_name} · Level {character.level}\\n"
-                f"League: {character.league} · Source: DEMO DATA\\nLast synced: {self.snapshot.synced_at}"
-            )
-            available = ", ".join(self.snapshot.available_fields) or "None"
-            unavailable = ", ".join(self.snapshot.unavailable_fields) or "None"
-            self.coverage_label.setText(f"Available: {available}\\nUnavailable: {unavailable}")
-            self.readiness_label.setText("DEMO PROFILE RESTORED")
-
-    def _load_demo_characters(self) -> None:
-        characters = self.demo_provider.list_characters()
-        self.character_combo.clear()
-        for character in characters:
-            self.character_combo.addItem(
-                f"{character.name}  ·  {character.class_name} · Lv. {character.level} · DEMO",
-                character.id,
-            )
-        self.sync_button.setEnabled(True)
-        self.character_status.setText("Demo profiles loaded. Choose one and sync to explore the workflow.")
-        self._navigate(1)
-
-    def _sync_selected_character(self) -> None:
-        character_id = self.character_combo.currentData()
-        if not character_id:
-            return
+    def _auto_detect_pob2(self) -> None:
         try:
-            self.snapshot = self.demo_provider.sync_character(character_id)
-            self.snapshot_store.save(self.snapshot)
-        except (ValueError, OSError) as exc:
-            QMessageBox.warning(self, "Couldn't sync character", str(exc))
-            return
-        character = self.snapshot.character
-        self.character_status.setText(
-            f"{character.name} · {character.class_name} · Level {character.level}\n"
-            f"League: {character.league} · Source: DEMO DATA\nLast synced: {self.snapshot.synced_at}"
+            from exileiq.pob_runtime import find_pob2_installation
+            found = find_pob2_installation()
+            if found and not self.pob_path:
+                self.pob_path = str(found)
+        except Exception as exc:
+            self.pob_status.setText(f"PoB2 engine component unavailable: {exc}")
+        self._refresh_path_labels()
+
+    def _restore_engine_selection(self) -> None:
+        if self.pob_path and self.build_path and Path(self.pob_path).is_dir() and Path(self.build_path).is_file():
+            self._start_pob_engine()
+
+    def _refresh_path_labels(self) -> None:
+        self.pob_path_label.setText(
+            f"PoB2 installation: {self.pob_path}" if self.pob_path else "PoB2 installation: not found — choose its folder."
         )
-        available = ", ".join(self.snapshot.available_fields) or "None"
-        unavailable = ", ".join(self.snapshot.unavailable_fields) or "None"
-        self.coverage_label.setText(f"Available: {available}\nUnavailable: {unavailable}")
-        self.readiness_label.setText("DEMO PROFILE LOADED")
-        self.hotkey_status.setText("Enable the hotkey in Settings to test item capture. No real upgrade calculations are performed.")
-        self._navigate(1)
+        self.build_path_label.setText(
+            f"Build: {self.build_path}" if self.build_path else "Build: no saved PoB2 build selected."
+        )
+
+    def _choose_pob_folder(self) -> None:
+        selected = QFileDialog.getExistingDirectory(self, "Select Path of Building 2 folder", self.pob_path)
+        if selected:
+            self.pob_path = selected
+            self.settings.setValue("engine/pob_path", selected)
+            self._refresh_path_labels()
+
+    def _choose_build_file(self) -> None:
+        start = str(Path.home() / "Documents" / "Path of Building (PoE2)" / "Builds")
+        if self.build_path:
+            start = str(Path(self.build_path).parent)
+        selected, _ = QFileDialog.getOpenFileName(
+            self, "Select saved Path of Building 2 build", start, "PoB2 build files (*.xml)"
+        )
+        if selected:
+            self.build_path = selected
+            self.settings.setValue("engine/build_path", selected)
+            self._refresh_path_labels()
+
+    def _start_pob_engine(self) -> None:
+        if not self.pob_path or not Path(self.pob_path).is_dir():
+            QMessageBox.information(self, "Select Path of Building 2", "Choose the folder where PoB2 is installed.")
+            return
+        if not self.build_path or not Path(self.build_path).is_file():
+            QMessageBox.information(self, "Select a PoB2 build", "Choose a saved build (.xml) from Path of Building 2.")
+            return
+        if self.pob_thread is not None and self.pob_thread.isRunning():
+            self.pob_status.setText("The PoB2 worker is already running.")
+            return
+
+        self.settings.setValue("engine/pob_path", self.pob_path)
+        self.settings.setValue("engine/build_path", self.build_path)
+        self.pob_ready = False
+        self.readiness_label.setText("STARTING ENGINE…")
+        self.pob_status.setText("Starting a persistent local Path of Building 2 worker. First launch may take a little while.")
+        self.load_engine_button.setEnabled(False)
+
+        self.pob_thread = QThread(self)
+        self.pob_worker = PobWorker()
+        self.pob_worker.moveToThread(self.pob_thread)
+        self.initialize_requested.connect(self.pob_worker.initialize)
+        self.evaluate_requested.connect(self.pob_worker.evaluate)
+        self.shutdown_requested.connect(self.pob_worker.shutdown)
+        self.pob_worker.ready.connect(self._on_pob_ready)
+        self.pob_worker.failed.connect(self._on_pob_failed)
+        self.pob_worker.evaluation_finished.connect(self._on_evaluation_finished)
+        self.pob_worker.evaluation_failed.connect(self._on_evaluation_failed)
+        self.pob_worker.finished.connect(self.pob_thread.quit)
+        self.pob_thread.finished.connect(self._on_pob_thread_finished)
+        self.pob_thread.start()
+        self.initialize_requested.emit(self.pob_path, self.build_path)
+
+    def _on_pob_ready(self, info: dict) -> None:
+        self.pob_ready = True
+        self.load_engine_button.setEnabled(True)
+        name = info.get("build_name") or info.get("name") or Path(self.build_path).stem
+        class_name = info.get("class_name") or info.get("class") or "Character"
+        level = info.get("level")
+        main_skill = info.get("main_skill") or info.get("main_skill_name") or "Main skill not identified"
+        level_text = f" · Level {level}" if level is not None else ""
+        self.character_summary.setText(f"{name} · {class_name}{level_text}\nMain skill: {main_skill}")
+        self.pob_status.setText("PoB2 engine loaded. Your selected build is ready for in-game item checks.")
+        self.readiness_label.setText("READY")
+        self.readiness_label.setStyleSheet("font-size: 15pt; font-weight: 700; color: #74d99f;")
+        if self.hotkey_toggle.isChecked():
+            self.hotkey_status.setText("Ready. Hover an item in PoE2 and press Ctrl+Shift+I.")
+
+    def _on_pob_failed(self, message: str) -> None:
+        self.pob_ready = False
+        self.load_engine_button.setEnabled(True)
+        self.readiness_label.setText("ENGINE ERROR")
+        self.readiness_label.setStyleSheet("font-size: 15pt; font-weight: 700; color: #f0c36d;")
+        self.pob_status.setText(message)
+        QMessageBox.warning(self, "Couldn't load the PoB2 build", message)
+
+    def _on_pob_thread_finished(self) -> None:
+        self.initialize_requested.disconnect()
+        self.evaluate_requested.disconnect()
+        self.shutdown_requested.disconnect()
+        self.pob_thread = None
+        self.pob_worker = None
+        self.pob_ready = False
+
+    def _on_item_captured(self, text: str) -> None:
+        if not text.strip():
+            self._set_hotkey_status("No item text was copied. Hover an item and try again.")
+            return
+        if not self.pob_ready:
+            self._set_hotkey_status("Load a saved PoB2 build in ExileIQ before checking items.")
+            return
+        self.hotkey_status.setText("Checking item with Path of Building 2…")
+        self.overlay.show_checking("Checking copied item…")
+        self.evaluate_requested.emit(text)
+
+    def _on_evaluation_finished(self, payload: dict) -> None:
+        recommendation = payload.get("recommendation") or {}
+        outcome = recommendation.get("evaluation_outcome") or {}
+        verdict = str(outcome.get("verdict") or recommendation.get("verdict") or "UNCERTAIN")
+        reason = str(outcome.get("verdict_reason") or recommendation.get("verdict_explanation") or
+                     "PoB2 completed the comparison, but no concise explanation was supplied.")
+        metadata = payload.get("metadata") or {}
+        pob_parse = payload.get("pob_parse") or {}
+        item_name = str(metadata.get("name") or pob_parse.get("display_name") or "Captured item")
+        profile = recommendation.get("metric_profile") or recommendation.get("normalized_metrics") or {}
+        rows = []
+        labels = [
+            ("primary_offense", "Damage"), ("ehp", "Effective HP"), ("life", "Life"),
+            ("energy_shield", "Energy Shield"), ("fire_res", "Fire res"),
+            ("cold_res", "Cold res"), ("lightning_res", "Lightning res"),
+            ("chaos_res", "Chaos res"), ("movement_speed", "Move speed"),
+        ]
+        for key, label in labels:
+            entry = profile.get(key)
+            if not isinstance(entry, dict):
+                continue
+            before, after = entry.get("current"), entry.get("candidate")
+            delta = entry.get("absolute_delta")
+            pct = entry.get("percent_delta")
+            if before is None or after is None:
+                continue
+            try:
+                line = f"{label}: {before:,.1f} → {after:,.1f}"
+                if pct is not None:
+                    line += f" ({pct:+.1f}%)"
+                elif delta is not None:
+                    line += f" ({delta:+.1f})"
+                rows.append(line)
+            except (TypeError, ValueError):
+                continue
+            if len(rows) == 5:
+                break
+        warnings = []
+        quality = outcome.get("quality")
+        if quality:
+            warnings.append(f"Evidence: {quality}")
+        if payload.get("paired_offhand_cleared"):
+            warnings.append("Comparison includes a required paired off-hand change.")
+        self.overlay.show_evaluation(item_name, verdict, reason, rows, warnings)
+        self.hotkey_status.setText(f"{item_name}: {verdict}")
+
+    def _on_evaluation_failed(self, message: str) -> None:
+        self.overlay.show_error("Item check failed", message)
+        self.hotkey_status.setText(message)
 
     def _toggle_hotkey(self, enabled: bool) -> None:
-        self._save_settings()
+        self.settings.setValue("features/hotkey", enabled)
         if enabled:
             if not self.hotkey.start():
                 self.hotkey_toggle.blockSignals(True)
                 self.hotkey_toggle.setChecked(False)
                 self.hotkey_toggle.blockSignals(False)
-                self._save_settings()
+                self.settings.setValue("features/hotkey", False)
         else:
             self.hotkey.stop()
 
     def _set_hotkey_status(self, message: str) -> None:
         self.hotkey_status.setText(message)
-
-    def _on_item_captured(self, text: str) -> None:
-        try:
-            item = parse_item_text(text)
-        except ValueError as exc:
-            self.hotkey_status.setText(str(exc))
-            return
-        result = self.comparison_engine.compare(item, self.snapshot)
-        self.overlay.show_result(item, result)
-        self.hotkey_status.setText(f"Captured: {item.display_name} · Result: {result.verdict}")
 
     def _navigate(self, index: int) -> None:
         self.stack.setCurrentIndex(index)
@@ -332,37 +427,19 @@ class MainWindow(QMainWindow):
             button.setChecked(i == index)
 
     def _load_settings(self) -> None:
-        controls = {
-            "compact_overlay": self.compact_overlay,
-            "detailed_overlay": self.detailed_overlay,
-            "pin_overlay": self.pin_overlay,
-            "hotkey": self.hotkey_toggle,
-            "history": self.history_toggle,
-            "build_health": self.build_health_toggle,
-            "background_refresh": self.background_refresh_toggle,
-            "sound": self.sound_toggle,
-            "startup": self.startup_toggle,
-        }
-        for key, control in controls.items():
-            value = self.settings.value(f"features/{key}")
-            if value is not None:
-                control.setChecked(str(value).lower() in {"true", "1", "yes"})
+        self.pob_path = str(self.settings.value("engine/pob_path", "") or "")
+        self.build_path = str(self.settings.value("engine/build_path", "") or "")
+        self.hotkey_toggle.setChecked(str(self.settings.value("features/hotkey", "false")).lower() in {"true", "1", "yes"})
+        self.compact_overlay.setChecked(str(self.settings.value("features/compact_overlay", "true")).lower() in {"true", "1", "yes"})
+
     def _save_settings(self) -> None:
-        controls = {
-            "compact_overlay": self.compact_overlay,
-            "detailed_overlay": self.detailed_overlay,
-            "pin_overlay": self.pin_overlay,
-            "hotkey": self.hotkey_toggle,
-            "history": self.history_toggle,
-            "build_health": self.build_health_toggle,
-            "background_refresh": self.background_refresh_toggle,
-            "sound": self.sound_toggle,
-            "startup": self.startup_toggle,
-        }
-        for key, control in controls.items():
-            self.settings.setValue(f"features/{key}", control.isChecked())
+        self.settings.setValue("features/compact_overlay", self.compact_overlay.isChecked())
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt API name
         self.hotkey.stop()
         self.overlay.close()
+        if self.pob_thread is not None and self.pob_thread.isRunning():
+            self.shutdown_requested.emit()
+            self.pob_thread.quit()
+            self.pob_thread.wait(6000)
         super().closeEvent(event)
