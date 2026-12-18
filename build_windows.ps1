@@ -10,5 +10,14 @@ py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 .\.venv\Scripts\python.exe -m pytest
 .\.venv\Scripts\pyinstaller.exe --noconfirm --clean --windowed --name ExileIQ --paths src --paths vendor/exilelens/src --hidden-import exilelens.worker --collect-submodules exilelens.items --hidden-import PySide6.QtCore --hidden-import PySide6.QtGui --hidden-import PySide6.QtWidgets --collect-all pynput --add-data "vendor/exilelens/runtime/lua;runtime/lua" src\exileiq\app.py
+Copy-Item README.md dist\ExileIQ\README.md
+Copy-Item docs\USER_SETUP.md dist\ExileIQ\QUICK_SETUP.md
+Copy-Item LICENSE dist\ExileIQ\LICENSE
+Copy-Item vendor\exilelens\LICENSE dist\ExileIQ\EXILELENS_LICENSE
 Copy-Item THIRD_PARTY_NOTICES.md dist\ExileIQ\THIRD_PARTY_NOTICES.md
+Copy-Item QT_LGPL_COMPLIANCE.txt dist\ExileIQ\QT_LGPL_COMPLIANCE.txt
+New-Item -ItemType Directory -Force dist\ExileIQ\third_party_licenses\qt | Out-Null
+New-Item -ItemType Directory -Force dist\ExileIQ\third_party_licenses\pyinstaller | Out-Null
+Copy-Item vendor\exilelens\packaging\third_party_licenses\qt\* dist\ExileIQ\third_party_licenses\qt\
+Copy-Item vendor\exilelens\packaging\third_party_licenses\pyinstaller\COPYING.txt dist\ExileIQ\third_party_licenses\pyinstaller\COPYING.txt
 Write-Host "Build complete: dist\ExileIQ\ExileIQ.exe" -ForegroundColor Green
