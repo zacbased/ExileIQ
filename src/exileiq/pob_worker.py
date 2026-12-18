@@ -34,6 +34,7 @@ class PobWorker(QObject):
                     pass
                 self.runtime = None
             self.failed.emit(f"{type(exc).__name__}: {exc}")
+            self.finished.emit()
 
     @Slot(str)
     def evaluate(self, item_text: str) -> None:
