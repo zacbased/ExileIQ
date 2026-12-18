@@ -1,67 +1,67 @@
 # ExileIQ
 
-A polished, Windows-first Path of Exile 2 companion built around fast, trustworthy in-game item comparisons.
+A Windows-first Path of Exile 2 companion designed around compact, trustworthy in-game item checks.
 
-**Core promise:** connect your Path of Exile account, choose a character, sync with one click, then inspect items in-game with a hotkey. The default experience is a compact overlay—not a large dashboard and not a saved-PoB-build workflow.
+**Core experience:** choose a character, sync its latest available data, hover an item in PoE2, press a hotkey, and read a compact result overlay. The desktop dashboard is secondary and keeps setup simple.
 
-**Current status:** scaffold and product/technical planning. Production GGG OAuth, character sync, the PoB2 calculation engine and in-game capture are not yet implemented. No real upgrade verdicts are currently calculated.
+## Current development status
 
-## Product experience
-- **In-game first:** a compact overlay shows the verdict and the most important tradeoffs at a glance.
-- **Desktop second:** a friendly dashboard handles connection, character selection, sync, detailed comparisons and settings.
-- **Progressive disclosure:** beginners see simple, understandable results; advanced details are available when expanded.
-- **Optional by design:** secondary features are individually configurable. The default setup stays uncluttered.
-- **Trust over guesses:** missing data or unsupported mechanics produce a clear PARTIAL/UNCERTAIN result, never a fabricated score.
+The repository now contains:
+- A PySide6 desktop shell with dark charcoal / electric-blue styling.
+- A clearly labeled local demo character provider and one-click demo sync.
+- Timestamped local character snapshot storage.
+- Conservative parsing of a manually copied PoE item.
+- An opt-in Windows global hotkey that checks the foreground window, sends one Ctrl+C request, and reads the clipboard once.
+- A compact, non-focus-stealing overlay.
+- A comparison boundary that deliberately returns **UNCERTAIN** until a validated calculation engine is integrated.
+- Initial automated tests, Windows setup instructions, and a CI workflow.
 
-## Player workflow
-1. Install and launch ExileIQ.
-2. Click **Connect Path of Exile** and approve access on GGG's official sign-in page.
-3. Choose a character from the available PoE2 character list.
-4. Click **Sync Character**. ExileIQ retrieves the latest supported snapshot and builds its local comparison model.
-5. Launch/play PoE2, hover an item and press the configured hotkey.
-6. Read the compact overlay; expand for detailed stat changes or dismiss it and keep playing.
+**This is an early developer build, not a finished optimizer.** It does not yet connect to GGG accounts, synchronize real characters, calculate actual item upgrades, or support a release installer. Do not use its current output to make gear decisions. Demo characters are fake sample profiles.
 
-The player should not need to maintain a saved PoB2 build or export/import a build for every item check.
+## Try it on Windows
 
-## Important API availability constraint
-GGG's official developer documentation lists account character resources and OAuth-based access to private account data. However, the same documentation currently says GGG is unable to process new application registrations. Production sign-in therefore depends on GGG accepting/registering an ExileIQ OAuth application. Build against documented interfaces and use clearly labeled mock data during development. Never scrape private endpoints, borrow another application's OAuth credentials, or ask users for passwords/session cookies.
+See [Quick setup guide](docs/USER_SETUP.md). In short:
 
-Official docs: https://www.pathofexile.com/developer/docs
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -e ".[dev]"
+exileiq
+```
 
-## What “live” means
-GGG API access provides read-only server-side snapshots, not a continuous real-time stream. ExileIQ must show the last successful sync time, offer one-click refresh and never label cached data as instantaneous live state. Verify exactly which fields are available for PoE2; unavailable fields remain unknown. No PoE2 stash API is assumed.
+Then select **Load demo characters**. The optional Ctrl+Shift+I item-capture prototype can be enabled in Settings. It only works when the PoE game is the foreground window.
 
-## Design direction
-- Modern dark charcoal interface with restrained electric-blue accents.
-- Compact, low-distraction, configurable in-game overlay is the primary surface.
-- Friendly desktop dashboard is secondary and uses plain-language onboarding.
-- Consistent spacing, readable typography, clear empty/loading/error states, keyboard accessibility and scalable layouts.
-- Feature toggles for optional modules; users can keep the default experience simple.
+## Important GGG API and policy constraints
 
-See [Product UX specification](docs/PRODUCT_UX_SPEC.md).
+GGG's official developer documentation currently says it is unable to process new OAuth application registrations. Production account sign-in therefore cannot be enabled until ExileIQ receives its own legitimate public OAuth client. The API mostly provides read-only server-side snapshots, not a continuous live stream. Exact PoE2 character field coverage must be validated before building the calculation pipeline.
 
-## Accuracy, safety & privacy
-- Use documented GGG API resources/scopes and respect rate limits and developer policy.
-- OAuth approval happens on GGG's official site. Never collect GGG passwords, session cookies or POESESSID.
-- Store tokens securely using Windows credential storage; support disconnect/revoke and local-data deletion.
-- Never embed private OAuth secrets in the distributed desktop binary.
-- Never replace real calculations with generic stat weights.
-- Show UNCERTAIN/PARTIAL when mechanics or required character data are incomplete.
-- No game-memory reading, process injection, automated gameplay or item movement.
-- No continuous clipboard monitoring by default; one explicit clipboard read per hotkey press.
-- Never log raw item text, tokens or unrelated clipboard contents.
-- Include GGG's required non-affiliation notice in the app and public materials.
+GGG also requires independent desktop tools to use public OAuth clients, follow strict one-action manual macro rules, and read clipboard/screen/log data no more than once per manual key press with clear user awareness. Interacting with game memory or modifying game files is prohibited. ExileIQ must follow those rules, honor rate-limit headers, and never borrow another app's credentials or request passwords/session cookies.
 
-## Roadmap
-1. Verify documented API coverage for PoE2 and obtain a legitimate ExileIQ OAuth client registration when GGG registration is available.
-2. Build the desktop shell, onboarding, settings system and mock account provider.
-3. Implement OAuth, secure token storage, character discovery and one-click character snapshot sync.
-4. Normalize character data and validate equipment, skills, passives and field coverage.
-5. Connect a validated local PoB2 calculation worker and implement trustworthy item comparisons.
-6. Implement the global hotkey, safe item capture and compact in-game overlay within GGG's rules.
-7. Add optional modules, testing, Windows packaging, accessibility and privacy review.
+Official documentation: https://www.pathofexile.com/developer/docs
 
-## Upstream research
-[ExileLens](https://github.com/arewoz/ExileLens) is an MIT-licensed reference project for one-shot in-game item capture. Study its workflow and preserve required notices if any code is incorporated. No upstream source is currently copied into this repository.
+## Product principles
+
+- Compact in-game comparison first; friendly desktop dashboard second.
+- Optional features stay behind individual settings.
+- No saved PoB2 build requirement for the player.
+- No game-memory reading, process injection, game-file modification or automated gameplay.
+- No continuous clipboard monitoring.
+- No raw item text, tokens or unrelated clipboard contents in logs.
+- Missing data or unsupported mechanics produce PARTIAL/UNCERTAIN, never a fabricated score.
+- Account data and calculations remain local wherever practical.
+- Include GGG's required notice: “This product isn't affiliated with or endorsed by Grinding Gear Games in any way.”
+
+## Next engineering milestones
+
+1. Validate and document the actual PoE2 fields exposed by GGG's supported API.
+2. Obtain ExileIQ's own public OAuth client registration before enabling real sign-in.
+3. Implement secure OAuth, character discovery, rate-limit-aware sync and snapshot freshness.
+4. Integrate and test the local PoB2-compatible calculation worker against golden fixtures.
+5. Improve item parsing, slot substitution, defense/offense deltas and uncertainty reporting.
+6. Harden the global hotkey/overlay against supported Windows display modes and accessibility needs.
+7. Add local history, optional build health, installer, update process and security review.
+
+See [architecture](docs/ARCHITECTURE.md), [in-game workflow](docs/IN_GAME_WORKFLOW.md), [product UX specification](docs/PRODUCT_UX_SPEC.md), and [quick setup](docs/USER_SETUP.md).
 
 ExileIQ is an independent fan project and is not affiliated with or endorsed by Grinding Gear Games or Path of Building.
