@@ -1,81 +1,71 @@
 # ExileIQ — quick setup
 
-## Current development build
-
-This repository is an early development build. The desktop shell, demo character sync, item-text parser, and opt-in one-shot hotkey/overlay foundation are present. Real GGG account sign-in, full live character sync, and the PoB2-compatible calculation engine are not yet available. The app must not be used to make actual gear decisions yet.
-
-## 1. Install prerequisites
+## What you need
 
 - Windows 10 or 11, 64-bit.
-- Python 3.11 or newer from https://www.python.org/downloads/windows/
-- During Python setup, enable **Add Python to PATH**.
+- Path of Building Community (PoE2), installed separately from its official project.
+- Git for Windows.
+- Python 3.11 or newer.
 
-## 2. Download ExileIQ
+## 1. Download ExileIQ
 
-1. Open https://github.com/zacbased/ExileIQ
-2. Select **Code → Download ZIP**.
-3. Extract the ZIP to a normal folder, such as `C:\Games\ExileIQ`.
+Open PowerShell and run:
 
-## 3. Install and launch
+    git clone --recurse-submodules https://github.com/zacbased/ExileIQ.git
+    cd ExileIQ
 
-Open PowerShell in the extracted folder and run:
+The --recurse-submodules option is required. It downloads the pinned PoB2 evaluation integration from the ExileLens MIT-licensed project. A normal GitHub ZIP does not contain submodule contents.
 
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install -e ".[dev]"
-exileiq
-```
+## 2. Install and launch
 
-If PowerShell blocks activation, run this for the current terminal only, then activate again:
+    py -3.11 -m venv .venv
+    .\.venv\Scripts\Activate.ps1
+    python -m pip install --upgrade pip
+    python -m pip install -e ".[dev]"
+    exileiq
 
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-.\.venv\Scripts\Activate.ps1
-```
+If PowerShell blocks activation, run this in the current terminal, then activate again:
 
-## 4. Try the demo
+    Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+    .\.venv\Scripts\Activate.ps1
 
-1. In ExileIQ, choose **Load demo characters**.
-2. Open the **Character** page.
-3. Choose a sample character and select **Sync selected character**.
-4. The dashboard shows the sample profile and which data fields are unavailable.
+## 3. Connect your PoB2 build (one time)
 
-Demo profiles are not connected to your Path of Exile account. They cannot produce real upgrade verdicts.
+1. Make sure Path of Building Community (PoE2) is installed and updated.
+2. In ExileIQ, choose **Choose PoB2 folder** and select the folder containing the PoB2 application files.
+3. Choose **Choose saved PoB2 build (.xml)** and select your character's saved build from PoB2.
+4. Select **Load calculation engine**.
+5. Wait for the status to say **READY**.
 
-## 5. Try the item capture prototype (optional)
+ExileIQ remembers both paths. The first PoB2 engine startup can take longer because it loads PoB2's data and calculations into a persistent local worker.
 
-1. Open **Settings**.
+**Keep your PoB2 build accurate.** When you change your character's gear, skills, passives, weapon set or configuration, save the updated build in PoB2. ExileIQ checks the selected file revision and reloads it when it changes. You do not need to export/import for each candidate item.
+
+## 4. Enable in-game item checks
+
+1. Open **Settings** in ExileIQ.
 2. Enable **Global item-check hotkey (Ctrl+Shift+I)**.
-3. Launch Path of Exile 2 and hover an item.
-4. Press **Ctrl+Shift+I**.
-5. ExileIQ sends one Ctrl+C request to the foreground game and reads the clipboard once.
-6. The overlay displays the parsed item and an **UNCERTAIN** result until the real calculation engine is integrated.
+3. Leave ExileIQ running.
+4. Launch Path of Exile 2.
+5. Hover an item and press **Ctrl+Shift+I**.
+6. Read the compact overlay. Your game stays in the foreground.
 
-The hotkey is opt-in and Windows-only. It does not read game memory, watch the clipboard continuously, move items, or automate gameplay. Disable it in Settings whenever you want.
+The hotkey is opt-in and Windows-only. It sends one Ctrl+C request to the foreground game and reads clipboard text once only if the clipboard changed. It does not continuously monitor the clipboard.
 
-## 6. Run tests
+## 5. Run tests (optional)
 
 With the virtual environment active:
 
-```powershell
-pytest
-```
-
-## Account connection status
-
-GGG's developer documentation currently says it is unable to process new application registrations. ExileIQ cannot enable official account sign-in until it receives its own legitimate OAuth client registration. Do not enter your GGG password, session cookie, or POESESSID into ExileIQ.
-
-Official documentation: https://www.pathofexile.com/developer/docs
+    pytest
 
 ## Troubleshooting
 
-- **Python command not found:** reinstall Python and enable Add Python to PATH.
-- **Hotkey unavailable:** confirm you're on Windows and that dependencies installed successfully.
-- **Item not recognized:** make sure the game is the foreground window and hover a real item before pressing the hotkey.
-- **No upgrade verdict:** expected in this development build. The comparison engine deliberately reports UNCERTAIN until it can calculate real PoE2 mechanics.
-- **GGG sign-in unavailable:** this is currently an upstream application-registration limitation, not a problem with your account.
+- **PoB2 folder not found:** use **Choose PoB2 folder** and select the actual installation directory, not the desktop shortcut.
+- **Build file not found:** save a build in PoB2 and select the resulting XML file.
+- **Engine fails to start:** update PoB2, verify you selected its PoE2 edition, and check that the pinned ExileLens submodule exists under vendor/exilelens.
+- **Item is unsupported or uncertain:** PoB2 may not support the item/mechanic or the selected build may be incomplete. ExileIQ intentionally does not guess.
+- **No item copied:** make sure Path of Exile 2 is the foreground window and your cursor is over an item when you press the hotkey.
+- **Build changed:** save the current build in PoB2. ExileIQ refreshes from the selected XML file; it does not read your live character from game memory.
 
 ## Important notice
 
