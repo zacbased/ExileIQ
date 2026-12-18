@@ -1,0 +1,3 @@
+[submodule "vendor/exilelens"]
+	path = vendor/exilelens
+	url = https://github.com/arewoz/ExileLens.git
