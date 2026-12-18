@@ -15,6 +15,11 @@ if ($LASTEXITCODE -ne 0) { throw "Packaged ExileIQ smoke test failed." }
 Copy-Item README.md dist\ExileIQ\README.md
 Copy-Item docs\USER_SETUP.md dist\ExileIQ\QUICK_SETUP.md
 Copy-Item LICENSE dist\ExileIQ\LICENSE
+$PythonRoot = (& .\.venv\Scripts\python.exe -c "import sys; print(sys.base_prefix)").Trim()
+Copy-Item "$PythonRoot\LICENSE.txt" dist\ExileIQ\PYTHON_LICENSE.txt
+if (Test-Path "$PythonRoot\LICENSES-incorporated-software.rst") {
+    Copy-Item "$PythonRoot\LICENSES-incorporated-software.rst" dist\ExileIQ\PYTHON_LICENSES-incorporated-software.rst
+}
 Copy-Item vendor\exilelens\LICENSE dist\ExileIQ\EXILELENS_LICENSE
 Copy-Item THIRD_PARTY_NOTICES.md dist\ExileIQ\THIRD_PARTY_NOTICES.md
 Copy-Item QT_LGPL_COMPLIANCE.txt dist\ExileIQ\QT_LGPL_COMPLIANCE.txt
