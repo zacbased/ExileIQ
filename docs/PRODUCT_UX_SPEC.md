@@ -1,89 +1,78 @@
 # ExileIQ product UX specification
 
 ## Product personality
-ExileIQ should feel like a polished gaming utility: confident, quick, friendly and technically trustworthy. It must not feel like an enterprise admin console or a cluttered ARPG spreadsheet.
+A polished gaming utility: confident, quick, friendly and technically trustworthy. It should not feel like an enterprise admin console or a dense ARPG spreadsheet.
 
 ## Experience hierarchy
-1. **Primary: in-game item comparison.** The overlay is compact, glanceable and low-distraction. Players should understand the result in a couple of seconds and return to the game.
-2. **Secondary: desktop dashboard.** Used for initial setup, account authorization, character selection, sync, configuration and deeper analysis.
-3. **Tertiary: advanced analysis.** Detailed stat breakdowns, gear planning, history and optional modules live behind deliberate expansion rather than crowding the default UI.
+1. **Primary: in-game item comparison.** Compact, glanceable, low-distraction overlay.
+2. **Secondary: desktop setup.** Select the PoB2 installation and saved build once, load the calculation engine, configure the hotkey.
+3. **Tertiary: advanced analysis.** Detailed measured stat changes, slot alternatives and warnings can be added after the core flow is reliable.
 
 ## Visual direction
 - Dark charcoal surfaces, restrained electric-blue accent, neutral text and clear semantic status colors.
-- Strong typography hierarchy, generous spacing, consistent iconography and subtle motion only when it improves feedback.
-- Avoid excessive gradients, glowing borders, tiny text, dense tables on the default screen and ornamental fantasy clutter.
-- Provide light theme as an optional setting if it can be maintained consistently.
+- Strong typography, generous spacing and subtle motion only when it improves feedback.
+- Avoid excessive gradients, glowing borders, tiny text and ornamental fantasy clutter.
 - Respect Windows display scaling, high-DPI screens and keyboard navigation.
 
-## In-game overlay: default composition
-The default overlay should show:
-- Verdict: UPGRADE / DOWNGRADE / SIDEGRADE / UNCERTAIN.
-- Candidate item name and suggested slot.
-- Two or three highest-impact stat changes, chosen from measured calculation results.
-- Character snapshot age and a small confidence/data warning when relevant.
-- Expand details and dismiss controls.
+## First-run setup
 
-Do not display a giant stat sheet by default. Advanced comparison reveals full offense, defense, utility, resistances, attributes, requirements, slot alternatives and warnings. The overlay should support adjustable position, scale, opacity and compact/detailed modes. It must never steal focus or block essential game controls.
+Keep setup to three actions:
+1. Select or confirm the local Path of Building Community (PoE2) installation.
+2. Select one saved PoB2 XML build.
+3. Load the calculation engine and wait for READY.
+
+The app remembers the selected paths. No GGG account sign-in is required for this workflow. Do not tell users that the build is live-synced from the game; it is a local PoB2 baseline.
+
+## In-game overlay
+
+Default composition:
+- Verdict from the PoB2-backed evaluation pipeline.
+- Candidate item name.
+- A concise reason.
+- Up to five useful measured metric deltas.
+- A warning when evidence is partial, the item is unsupported or the engine could not verify a clean restore.
+
+The overlay must not steal focus or block essential game controls. It should be dismissible and positioned away from the cursor. Future improvements can add user-controlled position, scale, opacity and expanded details.
 
 ## Desktop dashboard
-The home screen should answer three questions immediately:
-1. Is ExileIQ connected?
-2. Which character is selected, and when was it last synced?
-3. Is item comparison ready?
 
-Use a simple setup progression:
-- Connect Path of Exile (official OAuth browser approval).
-- Select a character.
-- Sync character.
-- Configure or accept the default hotkey.
-- Test with clearly labeled sample/demo data if production API access is not yet available.
+The home screen answers:
+1. Is the PoB2 calculation engine ready?
+2. Which saved build is the baseline?
+3. Is the in-game hotkey active?
 
-Use clear empty, loading, success, stale, offline, permission-denied and error states. Provide useful recovery actions rather than raw stack traces.
+Use clear loading, success, stale, offline and error states. Provide actionable recovery rather than raw stack traces.
 
-## Optional features and settings
-Every optional feature should have a plain-language description, a clear on/off control and a sensible default. Do not require users to configure every feature during first run. Group controls into Basic and Advanced settings.
+## Settings
 
-Proposed optional features/defaults:
-- Automatic refresh on app launch: ON.
-- Periodic background refresh: OFF until freshness and rate-limit behavior are validated; later user-configurable.
-- Refresh before each item comparison: OFF by default; offer a one-click refresh when the snapshot is stale. Do not add API latency to every hotkey press.
-- Detailed overlay mode: OFF (compact default).
-- Show secondary stat categories in overlay: OFF; available in expanded details.
-- Comparison history: ON, stored locally; user can disable and clear it.
-- Build health panel: ON in dashboard; not shown in compact overlay.
-- Resistance/attribute/requirement warnings: ON when supported and relevant.
-- Trade price lookup: OFF; optional module requiring separate implementation and clear data-source disclosure.
-- Trade-site handoff: OFF; open a search only on explicit user action.
-- Sound notifications: OFF.
-- Start with Windows: OFF.
-- Launch minimized to tray: OFF.
-- Light theme: optional; dark theme default.
-- Overlay pin/always-visible mode: OFF.
-- Advanced debug logging: OFF; never include tokens or raw clipboard item text.
+- Global item-check hotkey: OFF by default until user opts in.
+- Compact overlay: ON.
+- Local item history: not implemented; do not show an active toggle.
+- Build health, background sync, sound and Windows startup: future features; do not imply they work.
 
-Core safety, consent, clear sync freshness and honest uncertainty behavior cannot be disabled.
+## Accuracy and trust
 
-## Accessibility and usability
-- Never rely on color alone to communicate a verdict; pair colors with text and icons.
-- Provide readable contrast, scalable text and sensible minimum sizes.
-- All dashboard controls should be keyboard accessible with visible focus.
-- Tooltips explain technical terms without overwhelming beginners.
-- Use progressive disclosure: simple summary first, detailed mechanics on demand.
-- Make destructive actions (disconnect account, clear history/data) explicit and confirmable.
-- Never silently enable background monitoring or optional data collection.
+- PoB2 performs item parsing, compatible-slot resolution and actual calculations.
+- No generic static stat weights.
+- Do not show an upgrade verdict when the evidence is partial or the original build state was not restored.
+- Never let demo data appear to be a real character.
+- Show that the selected XML is the baseline and remind users to save changes in PoB2.
+- Do not claim the baseline is the live in-game character.
 
 ## Interaction and performance
-- Hotkey immediately displays a lightweight “Checking…” state.
-- Keep the calculation worker warm and cache by item hash + character snapshot fingerprint + calculation context.
+
+- Hotkey immediately shows a lightweight Checking state.
+- Keep the calculation worker warm.
+- The PoB2 worker is serialized; do not overlap state-changing evaluations.
 - Never show a guessed verdict to meet a UI timing target.
-- If a result is not ready, show a clear pending state and then update it.
-- Overlay should be dismissible and should not interrupt gameplay.
+- If an evaluation fails, show the reason and retain the ability to retry.
+- The overlay must not interrupt gameplay or steal focus.
 
 ## Release acceptance criteria
-- A first-time user can understand the setup without reading technical documentation.
-- Once connected and configured, a player can check an item without leaving the game.
-- The default overlay is compact and readable at common game resolutions.
-- Optional features can be enabled/disabled independently.
-- The UI accurately shows snapshot age and missing-data warnings.
-- No mock data can be mistaken for a real connected character or actual item verdict.
-- Errors explain what happened and what the user can do next.
+
+- A first-time user can set up the PoB2 baseline without reading developer docs.
+- Once configured, a player can check an item without leaving the game.
+- The hotkey performs one user-triggered game copy action and one clipboard read.
+- PoB2 is the source of actual item evaluation, not a hand-built stat-weight guess.
+- Restore integrity and uncertainty are surfaced honestly.
+- A packaged Windows build starts its PoB worker correctly and includes the pinned engine runtime and third-party notices.
