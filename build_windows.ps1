@@ -10,6 +10,8 @@ py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 .\.venv\Scripts\python.exe -m pytest
 .\.venv\Scripts\pyinstaller.exe --noconfirm --clean --windowed --name ExileIQ --paths src --paths vendor/exilelens/src --hidden-import exilelens.worker --collect-submodules exilelens.items --hidden-import PySide6.QtCore --hidden-import PySide6.QtGui --hidden-import PySide6.QtWidgets --collect-all pynput --add-data "vendor/exilelens/runtime/lua;runtime/lua" src\exileiq\app.py
+& dist\ExileIQ\ExileIQ.exe --exileiq-package-smoke
+if ($LASTEXITCODE -ne 0) { throw "Packaged ExileIQ smoke test failed." }
 Copy-Item README.md dist\ExileIQ\README.md
 Copy-Item docs\USER_SETUP.md dist\ExileIQ\QUICK_SETUP.md
 Copy-Item LICENSE dist\ExileIQ\LICENSE
