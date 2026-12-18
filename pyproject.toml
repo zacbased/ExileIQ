@@ -4,12 +4,12 @@ version = "0.3.0"
 description = "In-game-first Path of Exile 2 item comparison companion"
 requires-python = ">=3.11"
 dependencies = [
-  "PySide6>=6.7",
-  "pynput>=1.7.7",
+  "PySide6==6.11.2",
+  "pynput==1.8.2",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.5", "pyinstaller>=6"]
+dev = ["pytest>=8", "ruff>=0.5", "pyinstaller==6.22.2"]
 
 [project.scripts]
 exileiq = "exileiq.app:main"
