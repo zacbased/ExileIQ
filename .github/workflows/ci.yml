@@ -45,8 +45,17 @@ jobs:
       - name: Smoke test packaged worker imports and Lua assets
         shell: pwsh
         run: |
+          $SmokeLog = Join-Path $env:TEMP "ExileIQ-package-smoke.log"
+          Remove-Item $SmokeLog -ErrorAction SilentlyContinue
           & dist/ExileIQ/ExileIQ.exe --exileiq-package-smoke
-          if ($LASTEXITCODE -ne 0) { throw "Packaged ExileIQ smoke test failed." }
+          if ($LASTEXITCODE -ne 0) {
+            if (Test-Path $SmokeLog) {
+              Get-Content $SmokeLog
+            } else {
+              Write-Error "Smoke test exited with code $LASTEXITCODE and produced no diagnostic log."
+            }
+            throw "Packaged ExileIQ smoke test failed."
+          }
       - name: Include user documentation and third-party notices
         run: |
           Copy-Item README.md dist/ExileIQ/README.md
