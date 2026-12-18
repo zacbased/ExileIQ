@@ -1,57 +1,46 @@
-# Account-connected in-game workflow
+# In-game item workflow
 
-## Product requirement
-Connect account once, select a character, sync with one click, then check items from inside PoE2. The primary experience is a compact overlay. The desktop dashboard is secondary and handles setup and deeper analysis. Players do not maintain a saved PoB2 build or export/import a build for every item.
+## One-time setup
 
-## First-run setup
-1. Install and launch ExileIQ.
-2. Click Connect Path of Exile.
-3. ExileIQ opens GGG's official OAuth authorization page; the player signs in there and approves minimum requested scopes.
-4. ExileIQ discovers available PoE2 characters and shows enough information to distinguish them.
-5. Player selects a character and clicks Sync Character.
-6. ExileIQ retrieves the latest supported snapshot, normalizes it and reports field coverage.
-7. Player accepts or configures the hotkey. Optional features remain at sensible defaults and can be changed later in Settings.
+1. Install Path of Building Community (PoE2).
+2. Save an accurate build for the character in PoB2.
+3. Select the PoB2 installation folder and saved XML build in ExileIQ.
+4. Load the persistent PoB2 worker.
+5. Enable the optional Ctrl+Shift+I hotkey.
 
-No GGG password, session cookie or POESESSID is ever entered into ExileIQ.
+## Normal item check
 
-## Important production dependency
-GGG's official developer docs currently say new OAuth application registrations cannot be processed. Until ExileIQ has its own legitimate registered OAuth client, production authorization is blocked. Development may use a mock provider, but all demo data and demo verdicts must be unmistakably labeled. Do not borrow credentials or reverse-engineer private endpoints.
+1. Keep ExileIQ running in the background.
+2. In Path of Exile 2, hover the item to inspect.
+3. Press Ctrl+Shift+I.
+4. ExileIQ verifies PoE2 is the foreground window, sends one Ctrl+C request, waits briefly for the game to update the clipboard, checks the Windows clipboard sequence number, and reads clipboard text once only if it changed.
+5. The PoB2 parser recognizes the item and resolves compatible slots.
+6. The PoB2 worker temporarily evaluates the candidate in each compatible slot, calculates the build, restores the original state and verifies restoration.
+7. The compact overlay displays the verdict and measured metric changes.
 
-## Sync behavior and “live” accuracy
-GGG API responses are read-only server-side snapshots, not a continuous live feed. Sync Character fetches the latest available snapshot. Show Last synced and snapshot age in dashboard and overlay. Offer manual refresh and optional transparent, rate-limit-aware background refresh. Do not imply instantaneous synchronization.
+No per-item build export/import or game alt-tab is part of the normal flow.
 
-Validate exact PoE2 fields against documented API. Missing equipped items, skills, passives or other required fields remain unavailable and cause PARTIAL/UNCERTAIN results. Do not assume PoE1 stash resources exist for PoE2.
+## Build freshness
 
-## In-game item check
-1. PoE2 is the foreground application.
-2. Player hovers an item and presses the configured hotkey.
-3. ExileIQ performs one user-triggered standard Ctrl+C item copy and reads the clipboard once.
-4. ExileIQ validates the candidate and evaluates it against the latest successful character snapshot using the local calculation engine.
-5. A compact always-on-top overlay appears with verdict, candidate/slot, key deltas, snapshot age and any relevant warning.
-6. Player may expand for full details or dismiss and continue playing.
+The selected PoB2 XML is the baseline, not a live character feed. The engine checks the selected file's revision on item evaluation. When the file changes, the worker reloads the updated build. Players should save in PoB2 after meaningful changes to equipment, gems, passives, weapon sets or configuration. A stale or incomplete PoB2 baseline can produce a stale or incomplete comparison.
 
-The overlay must remain compact by default, avoid stealing focus and never block essential game controls. No item movement, trade purchase or gameplay automation occurs.
+## Accuracy contract
 
-## Optional features
-Advanced details, background refresh, trade lookup/handoff, sounds, startup behavior, pinning, detailed overlay mode and other secondary capabilities are individually configurable. They are not forced into first-run setup. Core privacy, capture consent, freshness indicators and honest uncertainty cannot be disabled.
+- PoB2 performs item parsing, slot validation and calculations.
+- ExileIQ uses the upstream evaluation quality and verdict pipeline rather than generic static stat weights.
+- A candidate is never considered a confirmed upgrade unless the calculation completed and the worker verified that the original build state was restored.
+- Unsupported mechanics, partial evidence, ambiguous slot layouts and failed calculations must be presented as UNCERTAIN, UNSUPPORTED or failed.
+- The item check must not modify the saved XML file.
 
-## Clipboard safety
-- No continuous clipboard monitoring by default.
-- No clipboard read on startup or while idle.
-- One read per explicit hotkey press.
-- Never log raw item text or unrelated clipboard contents.
-- Show capture feedback and allow the user to disable capture.
-- If capture fails, show an actionable error; never reuse stale clipboard contents.
+## Privacy and game interaction
 
-## Engine and safety
-- Use validated local calculations; no static stat-weight approximation.
-- Evaluate compatible slots and verify calculation state restoration.
-- Unsupported mechanics or incomplete character data produce UNCERTAIN/PARTIAL.
-- No game-memory reading, process injection, game-file modification, screen scraping or automated gameplay.
-- Follow GGG's current macro and overlay rules. All game-interacting actions must be explicitly user initiated.
+- Hotkey is user-enabled.
+- It only triggers when the Path of Exile game is the foreground window.
+- One manual hotkey press causes one Ctrl+C request.
+- Clipboard content is read once only after a clipboard change is detected.
+- No clipboard polling, game-memory reads, injection, file modification or gameplay automation.
+- Raw item text is not written to logs.
 
-## Performance
-- Keep the calculation worker warm after character sync.
-- Cache by item hash + character snapshot fingerprint + calculation context.
-- Show Checking immediately and replace it with measured result.
-- If calculation is delayed, show pending state; never display a guessed verdict.
+## Engine provenance
+
+The PoB2 worker integration is pinned as the ExileLens Git submodule. It is MIT-licensed; see THIRD_PARTY_NOTICES.md. ExileIQ's adapter and UI remain in this repository.
