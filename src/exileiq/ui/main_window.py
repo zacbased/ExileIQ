@@ -1,6 +1,7 @@
 """ExileIQ desktop application: one-time PoB2 baseline setup + in-game item checks."""
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QSettings, QThread, Qt, Signal
@@ -39,6 +40,7 @@ QLabel#warning { color: #f3c879; }
 class MainWindow(QMainWindow):
     initialize_requested = Signal(str, str)
     evaluate_requested = Signal(str)
+    refresh_requested = Signal()
     shutdown_requested = Signal()
 
     def __init__(self) -> None:
@@ -165,6 +167,18 @@ class MainWindow(QMainWindow):
         self.load_engine_button.setObjectName("primary")
         self.load_engine_button.clicked.connect(self._start_pob_engine)
         setup_box.addWidget(self.load_engine_button, 0, Qt.AlignmentFlag.AlignLeft)
+        self.refresh_build_button = QPushButton("Update Full Build")
+        self.refresh_build_button.setObjectName("primary")
+        self.refresh_build_button.setEnabled(False)
+        self.refresh_build_button.setToolTip(
+            "Restart the local PoB2 calculation worker and fully reload your selected saved build."
+        )
+        self.refresh_build_button.clicked.connect(self._refresh_full_build)
+        setup_box.addWidget(self.refresh_build_button, 0, Qt.AlignmentFlag.AlignLeft)
+        self.build_freshness_label = QLabel("Build has not been refreshed this session.")
+        self.build_freshness_label.setObjectName("muted")
+        self.build_freshness_label.setWordWrap(True)
+        setup_box.addWidget(self.build_freshness_label)
         self.pob_status = QLabel("Waiting for setup.")
         self.pob_status.setObjectName("muted")
         self.pob_status.setWordWrap(True)
@@ -306,11 +320,14 @@ class MainWindow(QMainWindow):
         self.pob_worker.moveToThread(self.pob_thread)
         self.initialize_requested.connect(self.pob_worker.initialize)
         self.evaluate_requested.connect(self.pob_worker.evaluate)
+        self.refresh_requested.connect(self.pob_worker.refresh_build)
         self.shutdown_requested.connect(self.pob_worker.shutdown)
         self.pob_worker.ready.connect(self._on_pob_ready)
         self.pob_worker.failed.connect(self._on_pob_failed)
         self.pob_worker.evaluation_finished.connect(self._on_evaluation_finished)
         self.pob_worker.evaluation_failed.connect(self._on_evaluation_failed)
+        self.pob_worker.build_refresh_finished.connect(self._on_build_refreshed)
+        self.pob_worker.build_refresh_failed.connect(self._on_build_refresh_failed)
         self.pob_worker.finished.connect(self.pob_thread.quit)
         self.pob_thread.finished.connect(self._on_pob_thread_finished)
         self.pob_thread.start()
@@ -326,6 +343,8 @@ class MainWindow(QMainWindow):
         level_text = f" · Level {level}" if level is not None else ""
         self.character_summary.setText(f"{name} · {class_name}{level_text}\nMain skill: {main_skill}")
         self.pob_status.setText("PoB2 engine loaded. Your selected build is ready for in-game item checks.")
+        self.refresh_build_button.setEnabled(True)
+        self.build_freshness_label.setText("Build loaded. Use Update Full Build whenever you want a fresh calculation baseline.")
         self.readiness_label.setText("READY")
         self.readiness_label.setStyleSheet("font-size: 15pt; font-weight: 700; color: #74d99f;")
         if self.hotkey_toggle.isChecked():
@@ -334,18 +353,61 @@ class MainWindow(QMainWindow):
     def _on_pob_failed(self, message: str) -> None:
         self.pob_ready = False
         self.load_engine_button.setEnabled(True)
+        self.refresh_build_button.setEnabled(False)
         self.readiness_label.setText("ENGINE ERROR")
         self.readiness_label.setStyleSheet("font-size: 15pt; font-weight: 700; color: #f0c36d;")
         self.pob_status.setText(message)
         QMessageBox.warning(self, "Couldn't load the PoB2 build", message)
 
+    def _refresh_full_build(self) -> None:
+        if not self.pob_ready or self.pob_thread is None or not self.pob_thread.isRunning():
+            self.pob_status.setText("Load your PoB2 build before refreshing it.")
+            return
+        self.refresh_build_button.setEnabled(False)
+        self.load_engine_button.setEnabled(False)
+        self.pob_status.setText("Updating your full build… restarting PoB2 calculations and reloading the saved character.")
+        self.build_freshness_label.setText("Refresh in progress. Item checks will be available again when complete.")
+        self.readiness_label.setText("UPDATING BUILD…")
+        self.readiness_label.setStyleSheet("font-size: 15pt; font-weight: 700; color: #f0c36d;")
+        self.refresh_requested.emit()
+
+    def _on_build_refreshed(self, info: dict) -> None:
+        self.pob_ready = True
+        self.refresh_build_button.setEnabled(True)
+        self.load_engine_button.setEnabled(True)
+        name = info.get("build_name") or info.get("name") or Path(self.build_path).stem
+        class_name = info.get("class_name") or info.get("class") or "Character"
+        level = info.get("level")
+        main_skill = info.get("main_skill") or info.get("main_skill_name") or "Main skill not identified"
+        level_text = f" · Level {level}" if level is not None else ""
+        self.character_summary.setText(f"{name} · {class_name}{level_text}\\nMain skill: {main_skill}")
+        refreshed = datetime.now().astimezone().strftime("%b %d, %Y at %I:%M:%S %p %Z")
+        self.build_freshness_label.setText(f"Last full refresh: {refreshed}. Saved PoB2 build reloaded and calculations reinitialized.")
+        self.pob_status.setText("Full build refresh complete. ExileIQ is ready for item checks.")
+        self.readiness_label.setText("READY")
+        self.readiness_label.setStyleSheet("font-size: 15pt; font-weight: 700; color: #74d99f;")
+        if self.hotkey_toggle.isChecked():
+            self.hotkey_status.setText("Build refreshed. Hover an item in PoE2 and press Ctrl+Shift+I.")
+
+    def _on_build_refresh_failed(self, message: str) -> None:
+        self.pob_ready = False
+        self.refresh_build_button.setEnabled(False)
+        self.load_engine_button.setEnabled(True)
+        self.readiness_label.setText("REFRESH FAILED")
+        self.readiness_label.setStyleSheet("font-size: 15pt; font-weight: 700; color: #f0c36d;")
+        self.pob_status.setText(message)
+        self.build_freshness_label.setText("Refresh failed. Do not rely on item comparisons until the build is loaded successfully.")
+        QMessageBox.warning(self, "Couldn't refresh the full build", message)
+
     def _on_pob_thread_finished(self) -> None:
         self.initialize_requested.disconnect()
         self.evaluate_requested.disconnect()
+        self.refresh_requested.disconnect()
         self.shutdown_requested.disconnect()
         self.pob_thread = None
         self.pob_worker = None
         self.pob_ready = False
+        self.refresh_build_button.setEnabled(False)
 
     def _on_item_captured(self, text: str) -> None:
         if not text.strip():
