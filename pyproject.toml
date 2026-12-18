@@ -1,0 +1,16 @@
+[project]
+name = "exileiq"
+version = "0.1.0"
+description = "Build-aware Path of Exile 2 desktop gear optimizer"
+requires-python = ">=3.11"
+dependencies = ["PySide6>=6.7", "pydantic>=2.7"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.5", "pyinstaller>=6"]
+
+[project.scripts]
+exileiq = "exileiq.app:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
