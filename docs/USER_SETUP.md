@@ -36,10 +36,11 @@ If PowerShell blocks activation, run this in the current terminal, then activate
 3. Choose **Choose saved PoB2 build (.xml)** and select your character's saved build from PoB2.
 4. Select **Load calculation engine**.
 5. Wait for the status to say **READY**.
+6. Whenever you start playing, change gear, level up, update skills/passives, or simply want to make sure the baseline is recalculated, click **Update Full Build**. ExileIQ restarts its local PoB2 calculation worker, reloads the selected saved XML and confirms when the refresh is complete.
 
 ExileIQ remembers both paths. The first PoB2 engine startup can take longer because it loads PoB2's data and calculations into a persistent local worker.
 
-**Keep your PoB2 build accurate.** When you change your character's gear, skills, passives, weapon set or configuration, save the updated build in PoB2. ExileIQ checks the selected file revision and reloads it when it changes. You do not need to export/import for each candidate item.
+**Keep your PoB2 build accurate.** The button refreshes the saved build you selected; it does not pull your live character directly from Path of Exile 2. After changing gear, skills, passives, weapon set or configuration, first update and save the character in PoB2, then click **Update Full Build** in ExileIQ. You do not need to export/import for each candidate item.
 
 ## 4. Enable in-game item checks
 
