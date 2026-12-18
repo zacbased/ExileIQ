@@ -53,6 +53,29 @@ class Pob2Runtime:
         self.build_info = self.engine.get_build_info()
         return self.build_info
 
+    def refresh_build(self) -> dict[str, Any]:
+        """Reboot PoB2 and re-parse the selected saved build, even if its file is unchanged.
+
+        This is the explicit user-requested full refresh. Recreating the worker ensures
+        PoB2 recalculates the baseline instead of merely trusting the cached revision.
+        """
+        if self.engine is None:
+            raise RuntimeError("The PoB2 engine has not been started.")
+        self.engine.shutdown()
+        self.engine = None
+        self.cache = ItemPipelineCache()
+        engine = Engine(PobConfig(self.pob_path), use_subprocess=True)
+        try:
+            engine.start()
+            engine.load_build(self.build_path, context="MAP")
+            info = engine.get_build_info()
+        except Exception:
+            engine.shutdown()
+            raise
+        self.engine = engine
+        self.build_info = info
+        return info
+
     def evaluate(self, item_text: str) -> dict[str, Any]:
         if self.engine is None:
             raise RuntimeError("The PoB2 engine has not been started.")
