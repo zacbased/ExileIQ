@@ -74,7 +74,7 @@ class HotkeyService(QObject):
 
     def _on_hotkey(self) -> None:
         title = foreground_window_title().casefold()
-        if "path of exile" not in title:
+        if "path of exile 2" not in title:
             self.status_changed.emit("Open Path of Exile 2 and hover an item first.")
             return
         if self._controller is None:
