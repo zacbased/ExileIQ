@@ -24,3 +24,7 @@ def test_snapshot_store_round_trip(tmp_path: Path):
     assert payload is not None
     assert payload["character"]["name"] == character.name
     assert payload["source"] == "demo"
+    restored = store.load()
+    assert restored is not None
+    assert restored.character.name == character.name
+    assert restored.character.is_demo is True
