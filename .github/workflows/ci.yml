@@ -42,6 +42,11 @@ jobs:
         shell: pwsh
         run: |
           pyinstaller --noconfirm --clean --windowed --name ExileIQ --paths src --paths vendor/exilelens/src --hidden-import exilelens.worker --collect-submodules exilelens.items --hidden-import PySide6.QtCore --hidden-import PySide6.QtGui --hidden-import PySide6.QtWidgets --collect-all pynput --add-data "vendor/exilelens/runtime/lua;runtime/lua" src/exileiq/app.py
+      - name: Smoke test packaged worker imports and Lua assets
+        shell: pwsh
+        run: |
+          & dist/ExileIQ/ExileIQ.exe --exileiq-package-smoke
+          if ($LASTEXITCODE -ne 0) { throw "Packaged ExileIQ smoke test failed." }
       - name: Include user documentation and third-party notices
         run: |
           Copy-Item README.md dist/ExileIQ/README.md
