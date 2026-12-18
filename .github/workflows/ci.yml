@@ -38,25 +38,29 @@ jobs:
           python-version: "3.11"
       - name: Install
         run: python -m pip install -e ".[dev]"
-      - name: Build portable app folder
+      - name: Build console diagnostic app
         shell: pwsh
         run: |
-          pyinstaller --noconfirm --clean --windowed --name ExileIQ --paths src --paths vendor/exilelens/src --hidden-import exilelens.worker --collect-submodules exilelens.items --hidden-import PySide6.QtCore --hidden-import PySide6.QtGui --hidden-import PySide6.QtWidgets --collect-all pynput --add-data "vendor/exilelens/runtime/lua;runtime/lua" src/exileiq/app.py
+          pyinstaller --noconfirm --clean --console --name ExileIQ-Smoke --paths src --paths vendor/exilelens/src --hidden-import exilelens.worker --collect-submodules exilelens.items --hidden-import PySide6.QtCore --hidden-import PySide6.QtGui --hidden-import PySide6.QtWidgets --collect-all pynput --add-data "vendor/exilelens/runtime/lua;runtime/lua" src/exileiq/app.py
       - name: Smoke test packaged worker imports and Lua assets
         shell: pwsh
         run: |
           $SmokeLog = Join-Path $env:TEMP "ExileIQ-package-smoke.log"
           Remove-Item $SmokeLog -ErrorAction SilentlyContinue
-          & dist/ExileIQ/ExileIQ.exe --exileiq-package-smoke
-          if ($LASTEXITCODE -ne 0) {
+          & dist/ExileIQ-Smoke/ExileIQ-Smoke.exe --exileiq-package-smoke
+          $SmokeExit = $LASTEXITCODE
+          if ($SmokeExit -ne 0) {
             if (Test-Path $SmokeLog) {
               Get-Content $SmokeLog
-            } else {
-              Write-Error "Smoke test exited with code $LASTEXITCODE and produced no diagnostic log."
             }
-            throw "Packaged ExileIQ smoke test failed."
+            throw "Packaged ExileIQ smoke test failed with exit code $SmokeExit."
           }
+      - name: Build windowed portable app folder
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --clean --windowed --name ExileIQ --paths src --paths vendor/exilelens/src --hidden-import exilelens.worker --collect-submodules exilelens.items --hidden-import PySide6.QtCore --hidden-import PySide6.QtGui --hidden-import PySide6.QtWidgets --collect-all pynput --add-data "vendor/exilelens/runtime/lua;runtime/lua" src/exileiq/app.py
       - name: Include user documentation and third-party notices
+        shell: pwsh
         run: |
           Copy-Item README.md dist/ExileIQ/README.md
           Copy-Item docs/USER_SETUP.md dist/ExileIQ/QUICK_SETUP.md
