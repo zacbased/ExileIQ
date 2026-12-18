@@ -14,6 +14,8 @@ class PobWorker(QObject):
     failed = Signal(str)
     evaluation_finished = Signal(dict)
     evaluation_failed = Signal(str)
+    build_refresh_finished = Signal(dict)
+    build_refresh_failed = Signal(str)
     finished = Signal()
 
     def __init__(self) -> None:
@@ -35,6 +37,17 @@ class PobWorker(QObject):
                 self.runtime = None
             self.failed.emit(f"{type(exc).__name__}: {exc}")
             self.finished.emit()
+
+    @Slot()
+    def refresh_build(self) -> None:
+        if self.runtime is None:
+            self.build_refresh_failed.emit("The PoB2 engine is not ready. Load a build first.")
+            return
+        try:
+            info = self.runtime.refresh_build()
+            self.build_refresh_finished.emit(info)
+        except Exception as exc:
+            self.build_refresh_failed.emit(f"{type(exc).__name__}: {exc}")
 
     @Slot(str)
     def evaluate(self, item_text: str) -> None:
