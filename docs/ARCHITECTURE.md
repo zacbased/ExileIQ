@@ -1,57 +1,69 @@
 # ExileIQ architecture
 
-## Product requirement: account-connected, in-game-first
-The player authorizes ExileIQ through GGG's official OAuth flow, selects a PoE2 character and syncs it with one click. Item checks then happen in PoE2 using a configurable global hotkey. No saved PoB2 baseline, per-item export/import or manual item paste.
+## Product priorities
+1. Compact, fast, trustworthy in-game item comparison.
+2. Friendly desktop dashboard for onboarding, account/character management, sync and detailed analysis.
+3. Optional advanced capabilities behind explicit settings toggles.
+
+The player connects a GGG account, selects a PoE2 character and syncs it with one click. Item checks happen in PoE2 with a configurable hotkey. No saved PoB2 baseline, per-item export/import or manual item paste.
 
 ## API feasibility gate
-GGG's official developer documentation lists account character resources and OAuth access to private account data, but currently states that it is unable to process new application registrations. This is a production blocker until ExileIQ can obtain its own legitimate OAuth client registration. Do not ship by borrowing another application's client ID/secret, reverse-engineering private endpoints, scraping sessions or asking users for passwords/cookies.
+GGG's official developer documentation lists account character resources and OAuth access to private account data, but currently states it is unable to process new application registrations. This blocks production OAuth until ExileIQ obtains its own legitimate client registration. Never borrow another application's credentials, reverse-engineer private endpoints, scrape sessions or request user passwords/cookies.
 
-GGG describes API access as read-only snapshots of server-side data, not a continuous live stream. The account integration must therefore expose a timestamped snapshot and refresh action, not claim frame-by-frame live state. Verify actual PoE2 response fields before making them required.
+GGG API responses are read-only server-side snapshots, not a continuous live stream. Expose a timestamped snapshot and refresh action, not frame-by-frame live state. Validate actual PoE2 response fields before making them required.
 
-## Desktop shell
-Windows-first Python/PySide6 shell, local-first for calculations. UI is separated from authentication, account sync, normalization, item capture and calculation services.
+## Application layers
+- **Presentation:** PySide6 desktop dashboard, compact always-on-top overlay, onboarding, settings and accessible UI components.
+- **Account/data:** OAuth adapter, secure token storage, character discovery, sync, snapshot storage and freshness.
+- **Domain/intelligence:** character normalization, item parsing, PoB2 calculation worker, comparison, verdict and confidence.
+- **Platform integration:** global hotkey, foreground-game detection, one-shot clipboard item capture and Windows packaging.
+
+Keep these layers behind stable interfaces so an API/provider or UI change does not require rewriting the comparison domain.
 
 ## Core services
-- OAuthService: official GGG OAuth authorization-code flow using the registered public desktop client; request minimum required scopes; validate state/PKCE as required by current docs.
-- SecureTokenStore: Windows Credential Manager/DPAPI-backed token storage; refresh tokens safely; never log tokens; support disconnect and local-data deletion.
-- CharacterDiscoveryService: retrieve the authorized account's PoE2 character list through documented resources and let the user select one.
-- CharacterSyncService: fetch a selected character's latest supported server snapshot on demand; parse rate-limit headers, honor Retry-After and avoid unnecessary polling.
+- OAuthService: official GGG OAuth flow using ExileIQ's registered public desktop client; request minimum scopes and validate state/PKCE per current docs.
+- SecureTokenStore: Windows Credential Manager/DPAPI-backed token storage; refresh safely; never log tokens; support disconnect and local-data deletion.
+- CharacterDiscoveryService: retrieve authorized account's PoE2 characters through documented resources.
+- CharacterSyncService: fetch selected character's latest supported server snapshot; honor rate limits and Retry-After.
 - CharacterSnapshotStore: normalized, timestamped snapshots with source, character identity, schema version and field-availability metadata.
-- CharacterFreshnessService: show last successful sync and offer one-click refresh; stale/failed snapshots must be clearly identified.
-- CharacterNormalizationService: map documented API fields into ExileIQ's internal build model; missing fields remain unknown, never inferred.
-- HotkeyService: user-configurable global hotkey, active-game window guard and collision handling.
+- CharacterFreshnessService: show last sync and offer one-click refresh; stale/failed snapshots must be clear.
+- CharacterNormalizationService: map documented API fields into ExileIQ's internal build model; missing fields remain unknown.
+- FeatureSettingsService: typed, validated settings with safe defaults; each optional module can be enabled/disabled independently.
+- HotkeyService: configurable global hotkey, active-game window guard and collision handling.
 - ItemCaptureService: on explicit hotkey only, request one normal Ctrl+C item copy from PoE2 and read clipboard once; no continuous clipboard surveillance by default.
 - ItemNormalizationService: parse item text into typed candidate records.
-- ComparisonEngine: persistent/warm local PoB2 worker; evaluate candidate against the latest normalized character model, temporarily substitute compatible slot and calculate/diff outputs; verify state restoration.
-- VerdictService: upgrade/downgrade/sidegrade/uncertain using measured outputs and guardrails.
-- OverlayService: compact always-on-top result and pending/error states.
-- HistoryStore: SQLite history of comparisons and character snapshots, with sensitive account data minimized.
+- ComparisonEngine: persistent/warm local PoB2 worker; evaluate candidate against latest normalized character model, test compatible slots, calculate/diff outputs and verify state restoration.
+- VerdictService: UPGRADE / DOWNGRADE / SIDEGRADE / UNCERTAIN with measured deltas and confidence reasons.
+- OverlayService: compact result, checking state, timeout/error state, pin/dismiss and expand-to-details behavior.
+- HistoryStore: SQLite comparison history and character snapshots with sensitive account data minimized.
 
 ## Character snapshot lifecycle
-1. User clicks Connect Path of Exile and approves access on GGG's official authorization page.
-2. ExileIQ discovers the user's PoE2 characters using documented account resources.
+1. User chooses Connect Path of Exile and approves access on GGG's official authorization page.
+2. ExileIQ discovers authorized PoE2 characters through documented resources.
 3. User selects a character and clicks Sync Character.
-4. ExileIQ retrieves the latest supported snapshot, normalizes it, records its timestamp and reports unavailable fields.
-5. User can refresh on demand; any optional background refresh must be transparent, rate-limit-aware and configurable.
-6. Item comparisons use the latest successful snapshot and display its age. Do not call it real-time if it is a server-side snapshot.
+4. ExileIQ retrieves the latest supported snapshot, normalizes it and records timestamp and field coverage.
+5. User can refresh on demand; optional background refresh is transparent, rate-limit-aware and configurable.
+6. Item checks use the latest successful snapshot and show its age. Never describe it as continuous live state.
 
 ## API availability and fallback
-GGG's developer docs currently state that new application registrations cannot be processed. Until ExileIQ receives its own OAuth registration, production account sign-in cannot be enabled. Build an interface/contract and mock provider for development, but clearly label mock data. Do not use undocumented website endpoints, another app's credentials, user session cookies or POESESSID as a workaround.
+GGG's developer docs currently state new application registrations cannot be processed. Until ExileIQ receives its own OAuth registration, production account sign-in is blocked. Use a clearly labeled mock provider for development. Do not use undocumented endpoints, another application's credentials, user session cookies or POESESSID.
 
-PoE2 API coverage may omit fields needed for a complete calculation. Track field-level availability and return PARTIAL/UNCERTAIN when the imported snapshot cannot support a trustworthy comparison. Do not assume PoE1 stash endpoints apply to PoE2.
+PoE2 API coverage may omit fields needed for complete calculations. Track field-level availability and return PARTIAL/UNCERTAIN when the snapshot cannot support a trustworthy comparison. Do not assume PoE1 stash resources apply to PoE2.
+
+## UI composition
+- **In-game overlay (primary):** compact verdict, item/slot identity, two or three highest-impact deltas, snapshot age/confidence indicator and expand/dismiss controls. Avoid a full dashboard in the game view.
+- **Expanded comparison:** offense, defense, utility, resistances, attributes, requirements, slot alternatives and calculation warnings.
+- **Desktop dashboard (secondary):** connection status, selected character, last sync, equipment overview, build health and recent comparisons.
+- **Settings:** hotkey, overlay appearance, sync cadence, privacy and individually configurable optional modules.
+- **Onboarding:** short steps, plain language, progress indication and recovery guidance.
+
+## Feature toggles and defaults
+Optional features must be independently controlled and described in plain language. The core item capture, accurate comparison, clear sync status and privacy protections are not optional. See PRODUCT_UX_SPEC.md for the proposed feature inventory and defaults. Do not put every option in the initial onboarding wizard; use sensible defaults and an Advanced Settings area.
 
 ## Accuracy model
-Persist snapshot ID/time, source/API schema version, engine version, candidate item and calculated metrics. Mark uncertain whenever required character fields are absent, item normalization is incomplete, mechanics are unsupported, slot is ambiguous, metrics are unavailable or restoration verification fails. Never substitute a generic gear score for missing calculations.
-
-## UI surfaces
-1. First-run: Connect Path of Exile, authorization status and privacy explanation.
-2. Character dashboard: account characters, selected character, league/class/level where returned, last sync, Sync Character button, field coverage and warnings.
-3. In-game overlay: hotkey-triggered verdict, key deltas, snapshot age and warnings.
-4. Detailed comparison: offense, defense, utility, resistances, attributes and slot alternatives.
-5. Settings: hotkey, sync behavior, capture consent and privacy controls.
-6. History: comparisons and timestamped character snapshots.
+Persist snapshot ID/time, source/API schema version, engine version, candidate item and calculated metrics. Mark uncertain when required fields are absent, item parsing is incomplete, mechanics unsupported, slot ambiguous, metrics unavailable or state restoration fails. Never substitute a generic gear score for missing calculations.
 
 ## Safety, policy and privacy
-Follow GGG's current developer docs and terms. Desktop applications using the API must use a public OAuth client. Any screen/clipboard/log data read must be disclosed and limited to one read per manual key press. Any macro must be manually invoked, perform one function and cause no more than one game-interacting action. Do not read game memory, inject into the process, modify game files, automate gameplay or interact with undocumented resources. Secure tokens, minimize retained account data and provide disconnect/delete controls.
+Follow GGG's current developer docs and terms. Use a public OAuth client. Disclose and limit screen/clipboard/log reads to user-initiated actions. Any macro must be manually invoked, perform one function and cause no more than one game-interacting action. Do not read game memory, inject into the process, modify game files, automate gameplay or interact with undocumented resources. Secure tokens, minimize retained account data and provide disconnect/delete controls.
 
 GGG non-affiliation notice: “This product isn't affiliated with or endorsed by Grinding Gear Games in any way.”
