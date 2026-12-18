@@ -1,25 +1,22 @@
-"""Polished desktop shell for ExileIQ.
+"""Friendly desktop dashboard for ExileIQ.
 
-This first UI milestone is intentionally honest: account authorization and
-character synchronization are not wired up yet. Demo mode is visibly labeled.
+The app uses a clearly labeled local demo provider until GGG grants ExileIQ
+its own OAuth registration. No sample character is represented as real data.
 """
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, QSettings
 from PySide6.QtWidgets import (
-    QCheckBox,
-    QComboBox,
-    QFrame,
-    QHBoxLayout,
-    QLabel,
-    QMainWindow,
-    QMessageBox,
-    QPushButton,
-    QSizePolicy,
-    QStackedWidget,
-    QVBoxLayout,
-    QWidget,
+    QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QMainWindow,
+    QMessageBox, QPushButton, QStackedWidget, QVBoxLayout, QWidget,
 )
+
+from exileiq.comparison import ComparisonEngine
+from exileiq.hotkey import HotkeyService
+from exileiq.item_parser import parse_item_text
+from exileiq.overlay import ItemOverlay
+from exileiq.providers.demo import DemoCharacterProvider
+from exileiq.snapshot_store import SnapshotStore
 
 
 DARK_STYLESHEET = """
@@ -43,68 +40,28 @@ QCheckBox { spacing: 10px; padding: 7px 2px; }
 QCheckBox::indicator { width: 17px; height: 17px; }
 QFrame#pill { background: #382d1b; border: 1px solid #6b542b; border-radius: 9px; }
 QLabel#warning { color: #f3c879; }
-QFrame#overlayPreview { background: rgba(12, 19, 29, 245); border: 1px solid #3a83cb; border-radius: 12px; }
 """
+
 
 class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.settings = QSettings()
+        self.demo_provider = DemoCharacterProvider()
+        self.snapshot_store = SnapshotStore()
+        self.comparison_engine = ComparisonEngine()
+        self.snapshot = None
+        self.overlay = ItemOverlay()
+        self.hotkey = HotkeyService()
+        self.hotkey.item_captured.connect(self._on_item_captured)
+        self.hotkey.status_changed.connect(self._set_hotkey_status)
+
         self.setWindowTitle("ExileIQ")
-        self.setMinimumSize(1080, 720)
-        self.resize(1180, 780)
+        self.setMinimumSize(980, 680)
+        self.resize(1160, 760)
         self.setStyleSheet(DARK_STYLESHEET)
         self._build_ui()
         self._load_settings()
-
-    def _build_ui(self) -> None:
-        root = QWidget()
-        root.setObjectName("root")
-        layout = QHBoxLayout(root)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
-
-        sidebar = QFrame()
-        sidebar.setObjectName("sidebar")
-        sidebar.setFixedWidth(218)
-        side = QVBoxLayout(sidebar)
-        side.setContentsMargins(16, 24, 16, 20)
-        brand = QLabel("EXILEIQ")
-        brand.setStyleSheet("font-size: 20pt; font-weight: 800; letter-spacing: 2px; color: #75b7ff;")
-        side.addWidget(brand)
-        tagline = QLabel("POE2 COMPANION")
-        tagline.setObjectName("eyebrow")
-        side.addWidget(tagline)
-        side.addSpacing(34)
-
-        self.stack = QStackedWidget()
-        pages = [
-            ("Overview", self._overview_page()),
-            ("Character", self._character_page()),
-            ("Settings", self._settings_page()),
-        ]
-        self.nav_buttons: list[QPushButton] = []
-        for index, (name, page) in enumerate(pages):
-            button = QPushButton(name)
-            button.setObjectName("nav")
-            button.setCheckable(True)
-            button.clicked.connect(lambda checked=False, i=index: self._navigate(i))
-            side.addWidget(button)
-            self.nav_buttons.append(button)
-            self.stack.addWidget(page)
-        side.addStretch(1)
-        version = QLabel("EARLY DEVELOPMENT")
-        version.setObjectName("muted")
-        side.addWidget(version)
-
-        layout.addWidget(sidebar)
-        content = QWidget()
-        content_layout = QVBoxLayout(content)
-        content_layout.setContentsMargins(30, 26, 30, 26)
-        content_layout.addWidget(self.stack)
-        layout.addWidget(content, 1)
-        self.setCentralWidget(root)
-        self._navigate(0)
 
     def _card(self, title: str, description: str = "") -> tuple[QFrame, QVBoxLayout]:
         frame = QFrame()
@@ -121,100 +78,135 @@ class MainWindow(QMainWindow):
             box.addWidget(sub)
         return frame, box
 
+    def _build_ui(self) -> None:
+        root = QWidget()
+        root.setObjectName("root")
+        layout = QHBoxLayout(root)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+
+        sidebar = QFrame()
+        sidebar.setObjectName("sidebar")
+        sidebar.setFixedWidth(210)
+        side = QVBoxLayout(sidebar)
+        side.setContentsMargins(16, 24, 16, 20)
+        brand = QLabel("EXILEIQ")
+        brand.setStyleSheet("font-size: 20pt; font-weight: 800; letter-spacing: 2px; color: #75b7ff;")
+        side.addWidget(brand)
+        tagline = QLabel("POE2 COMPANION")
+        tagline.setObjectName("eyebrow")
+        side.addWidget(tagline)
+        side.addSpacing(32)
+
+        self.stack = QStackedWidget()
+        pages = [("Overview", self._overview_page()), ("Character", self._character_page()), ("Settings", self._settings_page())]
+        self.nav_buttons = []
+        for index, (name, page) in enumerate(pages):
+            button = QPushButton(name)
+            button.setObjectName("nav")
+            button.setCheckable(True)
+            button.clicked.connect(lambda checked=False, i=index: self._navigate(i))
+            side.addWidget(button)
+            self.nav_buttons.append(button)
+            self.stack.addWidget(page)
+        side.addStretch(1)
+        foot = QLabel("INDEPENDENT FAN PROJECT\nNot affiliated with GGG.")
+        foot.setObjectName("muted")
+        side.addWidget(foot)
+
+        content = QWidget()
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(28, 24, 28, 24)
+        content_layout.addWidget(self.stack)
+        layout.addWidget(sidebar)
+        layout.addWidget(content, 1)
+        self.setCentralWidget(root)
+        self._navigate(0)
+
     def _overview_page(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(0, 0, 0, 0)
         eyebrow = QLabel("YOUR POE2 COMPANION")
         eyebrow.setObjectName("eyebrow")
         layout.addWidget(eyebrow)
         title = QLabel("Welcome to ExileIQ")
         title.setObjectName("heading")
         layout.addWidget(title)
-        intro = QLabel("A clearer way to understand your next gear upgrade.")
+        intro = QLabel("A quick, clear answer to the question: is this item better for my character?")
         intro.setObjectName("muted")
         layout.addWidget(intro)
-        layout.addSpacing(18)
+        layout.addSpacing(14)
 
-        banner = QFrame()
-        banner.setObjectName("pill")
-        banner_layout = QHBoxLayout(banner)
-        banner_layout.setContentsMargins(14, 9, 14, 9)
-        badge = QLabel("●  DEVELOPMENT MODE")
-        badge.setObjectName("warning")
-        note = QLabel("Account connection and real character sync are not available yet.")
-        note.setObjectName("muted")
-        banner_layout.addWidget(badge)
-        banner_layout.addWidget(note, 1)
+        banner, banner_box = self._card("Account connection is not enabled yet",
+            "GGG is currently unable to process new OAuth application registrations. ExileIQ will only enable real sign-in after it receives its own approved client.")
+        banner_box.addWidget(QLabel("You can explore the interface with clearly labeled demo characters. Demo data never produces real upgrade verdicts."))
         layout.addWidget(banner)
-        layout.addSpacing(16)
 
-        connect_card, connect = self._card("Connect your Path of Exile account", "Sign in securely on the official GGG website. ExileIQ will never ask you for your game password.")
-        connect_button = QPushButton("Connect Path of Exile")
-        connect_button.setObjectName("primary")
-        connect_button.clicked.connect(self._connection_unavailable)
-        connect.addWidget(connect_button, 0, Qt.AlignmentFlag.AlignLeft)
-        layout.addWidget(connect_card)
+        actions = QHBoxLayout()
+        demo_card, demo_box = self._card("Try ExileIQ", "Explore the character dashboard and item-capture workflow with sample data.")
+        demo_button = QPushButton("Load demo characters")
+        demo_button.setObjectName("primary")
+        demo_button.clicked.connect(self._load_demo_characters)
+        demo_box.addWidget(demo_button, 0, Qt.AlignmentFlag.AlignLeft)
+        actions.addWidget(demo_card, 1)
 
-        row = QHBoxLayout()
-        char_card, char = self._card("Selected character", "Your active comparison profile.")
-        self.character_label = QLabel("No character connected")
-        self.character_label.setStyleSheet("font-size: 15pt; font-weight: 700;")
-        char.addWidget(self.character_label)
-        self.sync_label = QLabel("Last sync: —")
-        self.sync_label.setObjectName("muted")
-        char.addWidget(self.sync_label)
-        row.addWidget(char_card, 1)
+        status_card, status_box = self._card("In-game item checker", "Compact overlay is the primary experience.")
+        self.readiness_label = QLabel("NOT CONFIGURED")
+        self.readiness_label.setStyleSheet("font-size: 15pt; font-weight: 700; color: #f0c36d;")
+        status_box.addWidget(self.readiness_label)
+        self.hotkey_status = QLabel("Enable the item hotkey in Settings when you're ready.")
+        self.hotkey_status.setObjectName("muted")
+        self.hotkey_status.setWordWrap(True)
+        status_box.addWidget(self.hotkey_status)
+        actions.addWidget(status_card, 1)
+        layout.addLayout(actions)
 
-        ready_card, ready = self._card("In-game item checker", "The compact overlay is the heart of ExileIQ.")
-        ready_status = QLabel("NOT CONNECTED")
-        ready_status.setStyleSheet("font-size: 15pt; font-weight: 700; color: #f0c36d;")
-        ready.addWidget(ready_status)
-        ready.addWidget(QLabel("Hotkey and comparison engine are coming in a later milestone."))
-        row.addWidget(ready_card, 1)
-        layout.addLayout(row)
-
-        preview_card, preview = self._card("Overlay preview", "This is the intended compact in-game layout. Preview only — no real item calculations.")
+        preview, preview_box = self._card("What the in-game result looks like", "The compact overlay stays out of the way. Results remain UNCERTAIN until a real calculation engine is connected.")
         preview_frame = QFrame()
-        preview_frame.setObjectName("overlayPreview")
-        preview_frame.setMaximumWidth(500)
+        preview_frame.setObjectName("hero")
         preview_layout = QVBoxLayout(preview_frame)
-        preview_layout.setContentsMargins(16, 12, 16, 12)
-        preview_top = QHBoxLayout()
-        verdict = QLabel("EXILEIQ  ·  ITEM CHECK")
-        verdict.setStyleSheet("color: #79baff; font-weight: 700;")
-        preview_top.addWidget(verdict)
-        preview_top.addStretch(1)
-        preview_top.addWidget(QLabel("DEMO"))
-        preview_layout.addLayout(preview_top)
+        top = QHBoxLayout()
+        label = QLabel("EXILEIQ  ·  ITEM CHECK")
+        label.setStyleSheet("color: #79baff; font-weight: 700;")
+        top.addWidget(label)
+        top.addStretch(1)
+        top.addWidget(QLabel("PREVIEW"))
+        preview_layout.addLayout(top)
         preview_layout.addWidget(QLabel("Waiting for an item…"))
-        preview_hint = QLabel("UPGRADE / DOWNGRADE / SIDEGRADE / UNCERTAIN")
-        preview_hint.setObjectName("muted")
-        preview_layout.addWidget(preview_hint)
-        preview.addWidget(preview_frame)
-        layout.addWidget(preview_card)
+        preview_layout.addWidget(QLabel("UPGRADE  /  DOWNGRADE  /  SIDEGRADE  /  UNCERTAIN"))
+        preview_box.addWidget(preview_frame)
+        layout.addWidget(preview)
         layout.addStretch(1)
         return page
 
     def _character_page(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
-        title = QLabel("Character")
+        title = QLabel("Your character")
         title.setObjectName("heading")
         layout.addWidget(title)
-        desc = QLabel("Connect your account to discover your Path of Exile 2 characters.")
+        desc = QLabel("Choose a profile, then sync its latest available data.")
         desc.setObjectName("muted")
         layout.addWidget(desc)
-        card, box = self._card("Character selection", "Character data will be loaded from the supported GGG API after account authorization is available.")
+        card, box = self._card("Character selection", "Demo profiles are sample data. Account-backed characters will appear here after official GGG authorization becomes available.")
         self.character_combo = QComboBox()
-        self.character_combo.addItem("No characters available")
-        self.character_combo.setEnabled(False)
+        self.character_combo.addItem("Load demo characters first")
         box.addWidget(self.character_combo)
-        sync = QPushButton("Sync Character")
-        sync.setObjectName("primary")
-        sync.setEnabled(False)
-        box.addWidget(sync, 0, Qt.AlignmentFlag.AlignLeft)
+        self.sync_button = QPushButton("Sync selected character")
+        self.sync_button.setObjectName("primary")
+        self.sync_button.setEnabled(False)
+        self.sync_button.clicked.connect(self._sync_selected_character)
+        box.addWidget(self.sync_button, 0, Qt.AlignmentFlag.AlignLeft)
+        self.character_status = QLabel("No character selected.")
+        self.character_status.setObjectName("muted")
+        self.character_status.setWordWrap(True)
+        box.addWidget(self.character_status)
         layout.addWidget(card)
+        self.coverage_card, coverage = self._card("Data coverage", "Fields that are not supplied by the provider remain unavailable; ExileIQ does not invent missing stats.")
+        self.coverage_label = QLabel("No snapshot loaded.")
+        self.coverage_label.setWordWrap(True)
+        coverage.addWidget(self.coverage_label)
+        layout.addWidget(self.coverage_card)
         layout.addStretch(1)
         return page
 
@@ -224,57 +216,107 @@ class MainWindow(QMainWindow):
         title = QLabel("Settings")
         title.setObjectName("heading")
         layout.addWidget(title)
-        desc = QLabel("Keep the experience simple. Turn on additional tools only when you want them.")
+        desc = QLabel("Start simple. Turn on extra features only when you want them.")
         desc.setObjectName("muted")
         layout.addWidget(desc)
-        card, box = self._card("Overlay", "The compact in-game comparison is the default experience.")
-        self.compact_overlay = QCheckBox("Use compact overlay (recommended)")
-        self.compact_overlay.setChecked(True)
-        self.detailed_overlay = QCheckBox("Show detailed stats in the overlay")
-        self.pin_overlay = QCheckBox("Keep overlay pinned after a comparison")
-        box.addWidget(self.compact_overlay)
-        box.addWidget(self.detailed_overlay)
-        box.addWidget(self.pin_overlay)
-        layout.addWidget(card)
 
-        card2, box2 = self._card("Optional features", "These preferences are saved locally on this device.")
-        self.history_toggle = QCheckBox("Save local item comparison history")
-        self.history_toggle.setChecked(True)
-        self.build_health_toggle = QCheckBox("Show build health panel in the dashboard")
-        self.build_health_toggle.setChecked(True)
-        self.background_refresh_toggle = QCheckBox("Refresh character in the background")
-        self.sound_toggle = QCheckBox("Play a sound when an item check finishes")
-        self.startup_toggle = QCheckBox("Start ExileIQ when Windows starts")
-        for control in (self.history_toggle, self.build_health_toggle, self.background_refresh_toggle, self.sound_toggle, self.startup_toggle):
-            box2.addWidget(control)
+        overlay_card, overlay = self._card("In-game overlay", "Compact mode is recommended for normal play.")
+        self.compact_overlay = QCheckBox("Use compact overlay")
+        self.compact_overlay.setChecked(True)
+        self.detailed_overlay = QCheckBox("Show detailed stats when available")
+        self.pin_overlay = QCheckBox("Keep the result visible until I dismiss it")
+        self.hotkey_toggle = QCheckBox("Enable global item-check hotkey (Ctrl+Shift+I)")
+        self.hotkey_toggle.setChecked(False)
+        for control in (self.compact_overlay, self.detailed_overlay, self.pin_overlay, self.hotkey_toggle):
+            overlay.addWidget(control)
             control.toggled.connect(self._save_settings)
-        layout.addWidget(card2)
-        self.compact_overlay.toggled.connect(self._save_settings)
-        self.detailed_overlay.toggled.connect(self._save_settings)
-        self.pin_overlay.toggled.connect(self._save_settings)
+        layout.addWidget(overlay_card)
+
+        optional_card, optional = self._card("Optional features", "Preferences are stored locally on this PC.")
+        self.history_toggle = QCheckBox("Save local item-check history")
+        self.history_toggle.setChecked(True)
+        self.build_health_toggle = QCheckBox("Show build health on the dashboard")
+        self.build_health_toggle.setChecked(True)
+        self.background_refresh_toggle = QCheckBox("Refresh character in the background (future feature)")
+        self.sound_toggle = QCheckBox("Play a sound when an item check finishes")
+        self.startup_toggle = QCheckBox("Start ExileIQ when Windows starts (future feature)")
+        for control in (self.history_toggle, self.build_health_toggle, self.background_refresh_toggle, self.sound_toggle, self.startup_toggle):
+            optional.addWidget(control)
+            control.toggled.connect(self._save_settings)
+        layout.addWidget(optional_card)
+        self.hotkey_toggle.toggled.connect(self._toggle_hotkey)
         layout.addStretch(1)
         return page
+
+    def _load_demo_characters(self) -> None:
+        characters = self.demo_provider.list_characters()
+        self.character_combo.clear()
+        for character in characters:
+            self.character_combo.addItem(
+                f"{character.name}  ·  {character.class_name} · Lv. {character.level} · DEMO",
+                character.id,
+            )
+        self.sync_button.setEnabled(True)
+        self.character_status.setText("Demo profiles loaded. Choose one and sync to explore the workflow.")
+        self._navigate(1)
+
+    def _sync_selected_character(self) -> None:
+        character_id = self.character_combo.currentData()
+        if not character_id:
+            return
+        try:
+            self.snapshot = self.demo_provider.sync_character(character_id)
+            self.snapshot_store.save(self.snapshot)
+        except (ValueError, OSError) as exc:
+            QMessageBox.warning(self, "Couldn't sync character", str(exc))
+            return
+        character = self.snapshot.character
+        self.character_status.setText(
+            f"{character.name} · {character.class_name} · Level {character.level}\n"
+            f"League: {character.league} · Source: DEMO DATA\nLast synced: {self.snapshot.synced_at}"
+        )
+        available = ", ".join(self.snapshot.available_fields) or "None"
+        unavailable = ", ".join(self.snapshot.unavailable_fields) or "None"
+        self.coverage_label.setText(f"Available: {available}\nUnavailable: {unavailable}")
+        self.readiness_label.setText("DEMO PROFILE LOADED")
+        self.hotkey_status.setText("Enable the hotkey in Settings to test item capture. No real upgrade calculations are performed.")
+        self._navigate(1)
+
+    def _toggle_hotkey(self, enabled: bool) -> None:
+        self._save_settings()
+        if enabled:
+            if not self.hotkey.start():
+                self.hotkey_toggle.blockSignals(True)
+                self.hotkey_toggle.setChecked(False)
+                self.hotkey_toggle.blockSignals(False)
+                self._save_settings()
+        else:
+            self.hotkey.stop()
+
+    def _set_hotkey_status(self, message: str) -> None:
+        self.hotkey_status.setText(message)
+
+    def _on_item_captured(self, text: str) -> None:
+        try:
+            item = parse_item_text(text)
+        except ValueError as exc:
+            self.hotkey_status.setText(str(exc))
+            return
+        result = self.comparison_engine.compare(item, self.snapshot)
+        self.overlay.show_result(item, result)
+        self.hotkey_status.setText(f"Captured: {item.display_name} · Result: {result.verdict}")
 
     def _navigate(self, index: int) -> None:
         self.stack.setCurrentIndex(index)
         for i, button in enumerate(self.nav_buttons):
             button.setChecked(i == index)
 
-    def _connection_unavailable(self) -> None:
-        QMessageBox.information(
-            self,
-            "Account connection not available yet",
-            "ExileIQ is being built against GGG's documented OAuth API. "
-            "GGG is not currently accepting new application registrations, "
-            "so real account sign-in cannot be enabled yet. This screen will "
-            "activate when ExileIQ has its own approved application credentials.",
-        )
-
     def _load_settings(self) -> None:
         controls = {
             "compact_overlay": self.compact_overlay,
             "detailed_overlay": self.detailed_overlay,
             "pin_overlay": self.pin_overlay,
+            "hotkey": self.hotkey_toggle,
             "history": self.history_toggle,
             "build_health": self.build_health_toggle,
             "background_refresh": self.background_refresh_toggle,
@@ -285,12 +327,15 @@ class MainWindow(QMainWindow):
             value = self.settings.value(f"features/{key}")
             if value is not None:
                 control.setChecked(str(value).lower() in {"true", "1", "yes"})
+        if self.hotkey_toggle.isChecked():
+            self._toggle_hotkey(True)
 
     def _save_settings(self) -> None:
         controls = {
             "compact_overlay": self.compact_overlay,
             "detailed_overlay": self.detailed_overlay,
             "pin_overlay": self.pin_overlay,
+            "hotkey": self.hotkey_toggle,
             "history": self.history_toggle,
             "build_health": self.build_health_toggle,
             "background_refresh": self.background_refresh_toggle,
@@ -299,3 +344,8 @@ class MainWindow(QMainWindow):
         }
         for key, control in controls.items():
             self.settings.setValue(f"features/{key}", control.isChecked())
+
+    def closeEvent(self, event) -> None:  # noqa: N802 - Qt API name
+        self.hotkey.stop()
+        self.overlay.close()
+        super().closeEvent(event)
