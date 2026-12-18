@@ -47,6 +47,11 @@ class PobWorker(QObject):
         except Exception as exc:
             self.evaluation_failed.emit(f"{type(exc).__name__}: {exc}")
 
+    def abort(self) -> None:
+        """Thread-safe emergency stop used when the desktop app is closing."""
+        if self.runtime is not None and self.runtime.engine is not None:
+            self.runtime.engine.kill()
+
     @Slot()
     def shutdown(self) -> None:
         try:
