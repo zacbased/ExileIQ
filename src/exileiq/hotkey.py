@@ -94,6 +94,10 @@ class HotkeyService(QObject):
         QTimer.singleShot(180, lambda: self._read_clipboard_once(sequence_before))
 
     def _read_clipboard_once(self, sequence_before: int) -> None:
+        if "path of exile 2" not in foreground_window_title().casefold():
+            self.item_captured.emit("")
+            self.status_changed.emit("Path of Exile 2 is no longer the foreground window; clipboard was not read.")
+            return
         if clipboard_sequence_number() == sequence_before:
             self.item_captured.emit("")
             self.status_changed.emit("The game did not copy an item. Hover an item and try again.")
