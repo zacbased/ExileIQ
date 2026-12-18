@@ -221,7 +221,7 @@ class MainWindow(QMainWindow):
         desc.setObjectName("muted")
         layout.addWidget(desc)
 
-        overlay_card, overlay = self._card("In-game overlay", "Compact mode is recommended for normal play.")
+        overlay_card, overlay = self._card("In-game overlay", "Compact mode is recommended. When enabled, ExileIQ reads the clipboard once after your manual hotkey press while PoE2 is the foreground window.")
         self.compact_overlay = QCheckBox("Use compact overlay")
         self.compact_overlay.setChecked(True)
         self.detailed_overlay = QCheckBox("Show detailed stats when available (planned)")
