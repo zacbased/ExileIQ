@@ -7,6 +7,7 @@
 3. Select the PoB2 installation folder and saved XML build in ExileIQ.
 4. Load the persistent PoB2 worker.
 5. Enable the optional Ctrl+Shift+I hotkey.
+6. Click **Update Full Build** at the start of a play session, after meaningful character changes, or whenever you want to reinitialize PoB2 calculations. Wait for the confirmation before checking items.
 
 ## Normal item check
 
@@ -22,7 +23,7 @@ No per-item build export/import or game alt-tab is part of the normal flow.
 
 ## Build freshness
 
-The selected PoB2 XML is the baseline, not a live character feed. The engine checks the selected file's revision on item evaluation. When the file changes, the worker reloads the updated build. Players should save in PoB2 after meaningful changes to equipment, gems, passives, weapon sets or configuration. A stale or incomplete PoB2 baseline can produce a stale or incomplete comparison.
+The selected PoB2 XML is the baseline, not a live character feed. The **Update Full Build** action restarts the local PoB2 worker, re-parses that saved XML even when its file timestamp has not changed, and rebuilds the calculation state. Players must first update and save the character in PoB2 after changes to equipment, gems, passives, weapon sets or configuration. ExileIQ cannot currently pull those changes directly from the running game. A stale or incomplete PoB2 baseline can produce a stale or incomplete comparison.
 
 ## Accuracy contract
 
