@@ -440,6 +440,5 @@ class MainWindow(QMainWindow):
         self.overlay.close()
         if self.pob_thread is not None and self.pob_thread.isRunning():
             self.shutdown_requested.emit()
-            self.pob_thread.quit()
             self.pob_thread.wait(6000)
         super().closeEvent(event)
