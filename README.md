@@ -1,67 +1,72 @@
 # ExileIQ
 
-A Windows-first Path of Exile 2 companion designed around compact, trustworthy in-game item checks.
+A Windows-first Path of Exile 2 item optimizer built around one promise: **check an item in-game without exporting or importing a build every time.**
 
-**Core experience:** choose a character, sync its latest available data, hover an item in PoE2, press a hotkey, and read a compact result overlay. The desktop dashboard is secondary and keeps setup simple.
+## How it works
 
-## Current development status
+1. Install Path of Building Community (PoE2).
+2. In ExileIQ, select the PoB2 installation and one saved PoB2 build. This is a one-time baseline selection.
+3. ExileIQ starts a persistent, local PoB2 calculation worker.
+4. In Path of Exile 2, hover an item and press **Ctrl+Shift+I**.
+5. ExileIQ asks the game to copy that item once, passes the text to PoB2, evaluates the candidate against the correct equipped slot, and shows the result in a compact overlay.
+6. If your build changes, save the updated build in PoB2. ExileIQ detects the file revision and refreshes its baseline.
 
-The repository now contains:
-- A PySide6 desktop shell with dark charcoal / electric-blue styling.
-- A clearly labeled local demo character provider and one-click demo sync.
-- Timestamped local character snapshot storage.
-- Conservative parsing of a manually copied PoE item.
-- An opt-in Windows global hotkey that checks the foreground window, sends one Ctrl+C request, and reads the clipboard once.
-- A compact, non-focus-stealing overlay.
-- A comparison boundary that deliberately returns **UNCERTAIN** until a validated calculation engine is integrated.
-- Initial automated tests, Windows setup instructions, and a CI workflow.
+No GGG account sign-in is required for this workflow. ExileIQ uses your local PoB2 build file as the character baseline. It does not read game memory, inject into the game, or automate gameplay.
 
-**This is an early developer build, not a finished optimizer.** It does not yet connect to GGG accounts, synchronize real characters, calculate actual item upgrades, or support a release installer. Do not use its current output to make gear decisions. Demo characters are fake sample profiles.
+## Current implementation
 
-## Try it on Windows
+- PySide6 desktop shell with charcoal / electric-blue styling.
+- One-time PoB2 installation and build selection, saved locally.
+- Pinned MIT-licensed ExileLens PoB2 worker as a Git submodule.
+- Persistent PoB2 subprocess, loaded once and reused for item checks.
+- PoB2's real item parser, slot compatibility logic, calculation engine, metric profile and evidence-aware verdict pipeline.
+- In-game-first Ctrl+Shift+I capture: foreground-game check, one Ctrl+C request, clipboard change check, one clipboard content read.
+- Compact, non-focus-stealing overlay with measured metric deltas.
+- Build-file revision detection; updated PoB2 XML is reloaded when changed.
+- CI tests and a portable Windows build artifact.
 
-See [Quick setup guide](docs/USER_SETUP.md). In short:
+This is an early integration build. It still needs real Windows/PoE2 end-to-end testing across item classes, weapon layouts, build variants, display modes and PoB2 updates. Treat any unsupported or incomplete calculation as UNCERTAIN/UNSUPPORTED; do not use an unvalidated result as a gear decision.
 
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install -e ".[dev]"
-exileiq
-```
+## Setup
 
-Then select **Load demo characters**. The optional Ctrl+Shift+I item-capture prototype can be enabled in Settings. It only works when the PoE game is the foreground window.
+**Important:** clone with submodules. A normal GitHub ZIP download does not include the pinned calculation engine.
 
-## Important GGG API and policy constraints
+    git clone --recurse-submodules https://github.com/zacbased/ExileIQ.git
+    cd ExileIQ
+    py -3.11 -m venv .venv
+    .\.venv\Scripts\Activate.ps1
+    python -m pip install --upgrade pip
+    python -m pip install -e ".[dev]"
+    exileiq
 
-GGG's official developer documentation currently says it is unable to process new OAuth application registrations. Production account sign-in therefore cannot be enabled until ExileIQ receives its own legitimate public OAuth client. The API mostly provides read-only server-side snapshots, not a continuous live stream. Exact PoE2 character field coverage must be validated before building the calculation pipeline.
+See [Quick Setup](docs/USER_SETUP.md) for selecting the PoB2 folder/build and enabling the hotkey.
 
-GGG also requires independent desktop tools to use public OAuth clients, follow strict one-action manual macro rules, and read clipboard/screen/log data no more than once per manual key press with clear user awareness. Interacting with game memory or modifying game files is prohibited. ExileIQ must follow those rules, honor rate-limit headers, and never borrow another app's credentials or request passwords/session cookies.
+## Engine and attribution
 
-Official documentation: https://www.pathofexile.com/developer/docs
+ExileIQ uses the real Path of Building Community PoE2 calculation engine through the [ExileLens](https://github.com/arewoz/ExileLens) project, pinned as a Git submodule at a reviewed commit. ExileLens is MIT-licensed; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the submodule's LICENSE file.
 
-## Product principles
+ExileIQ does not copy or redistribute Grinding Gear Games' proprietary game assets. Users install PoB2 separately from its official project.
 
-- Compact in-game comparison first; friendly desktop dashboard second.
-- Optional features stay behind individual settings.
-- No saved PoB2 build requirement for the player.
-- No game-memory reading, process injection, game-file modification or automated gameplay.
+## Accuracy and limitations
+
+- The selected local PoB2 XML is the build baseline; it is not a live read of the character currently running in the game.
+- Save changes in PoB2 when gear, skills, passives, weapon sets or configuration change. ExileIQ notices a changed file and refreshes the worker state.
+- A PoB2 build must accurately reflect the character. If it is stale, the comparison is stale.
+- PoB2 determines which item slots are compatible and measures actual build outputs. ExileIQ does not use generic stat weights.
+- Unmodeled mechanics, ambiguous slots, unsupported item classes, incomplete metrics or restore failures must not produce a confident directional verdict.
+- GGG OAuth character sync may be explored separately if ExileIQ obtains its own approved client. It is not a dependency for the local PoB2 workflow.
+
+## Safety and privacy
+
+- No game-memory reads, process injection, game-file modifications or automated gameplay.
 - No continuous clipboard monitoring.
-- No raw item text, tokens or unrelated clipboard contents in logs.
-- Missing data or unsupported mechanics produce PARTIAL/UNCERTAIN, never a fabricated score.
-- Account data and calculations remain local wherever practical.
-- Include GGG's required notice: “This product isn't affiliated with or endorsed by Grinding Gear Games in any way.”
+- One user-initiated item copy per hotkey press; clipboard content is read once only when Windows reports that the clipboard changed.
+- Raw item text and clipboard content are not written to application logs.
+- Character builds and calculations remain local.
+- ExileIQ is an independent fan project. “This product isn't affiliated with or endorsed by Grinding Gear Games in any way.”
 
-## Next engineering milestones
+## Development
 
-1. Validate and document the actual PoE2 fields exposed by GGG's supported API.
-2. Obtain ExileIQ's own public OAuth client registration before enabling real sign-in.
-3. Implement secure OAuth, character discovery, rate-limit-aware sync and snapshot freshness.
-4. Integrate and test the local PoB2-compatible calculation worker against golden fixtures.
-5. Improve item parsing, slot substitution, defense/offense deltas and uncertainty reporting.
-6. Harden the global hotkey/overlay against supported Windows display modes and accessibility needs.
-7. Add local history, optional build health, installer, update process and security review.
+    pytest
 
-See [architecture](docs/ARCHITECTURE.md), [in-game workflow](docs/IN_GAME_WORKFLOW.md), [product UX specification](docs/PRODUCT_UX_SPEC.md), and [quick setup](docs/USER_SETUP.md).
-
-ExileIQ is an independent fan project and is not affiliated with or endorsed by Grinding Gear Games or Path of Building.
+See [architecture](docs/ARCHITECTURE.md), [in-game workflow](docs/IN_GAME_WORKFLOW.md), [roadmap](docs/ROADMAP.md), and [third-party notices](THIRD_PARTY_NOTICES.md).
