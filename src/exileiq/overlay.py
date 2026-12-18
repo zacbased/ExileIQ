@@ -1,11 +1,9 @@
-"""Compact always-on-top item result overlay."""
+"""Compact, non-focus-stealing always-on-top item result overlay."""
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QCursor, QGuiApplication
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
-
-from exileiq.models import ComparisonResult, ParsedItem
 
 
 class ItemOverlay(QWidget):
@@ -18,8 +16,8 @@ class ItemOverlay(QWidget):
         super().__init__(None, flags)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
         self.setWindowTitle("ExileIQ Item Check")
-        self.setMinimumWidth(340)
-        self.setMaximumWidth(420)
+        self.setMinimumWidth(350)
+        self.setMaximumWidth(440)
         self.setStyleSheet("""
             QWidget { background: #101722; color: #edf3fb; font-family: 'Segoe UI'; }
             QFrame#panel { background: #172334; border: 1px solid #376da5; border-radius: 12px; }
@@ -51,6 +49,10 @@ class ItemOverlay(QWidget):
         self.explanation.setObjectName("muted")
         self.explanation.setWordWrap(True)
         layout.addWidget(self.explanation)
+        self.metrics = QLabel("")
+        self.metrics.setObjectName("muted")
+        self.metrics.setWordWrap(True)
+        layout.addWidget(self.metrics)
         self.warning = QLabel("No automatic clipboard monitoring.")
         self.warning.setObjectName("muted")
         self.warning.setWordWrap(True)
@@ -59,12 +61,7 @@ class ItemOverlay(QWidget):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(panel)
 
-    def show_result(self, item: ParsedItem, result: ComparisonResult) -> None:
-        self.item_name.setText(item.display_name)
-        self.verdict.setText(result.verdict)
-        self.explanation.setText(result.explanation)
-        warning_text = " · ".join(result.warnings) if result.warnings else "Item text captured once by your hotkey."
-        self.warning.setText(warning_text)
+    def _show(self) -> None:
         self.adjustSize()
         screen = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
         if screen is not None:
@@ -72,3 +69,28 @@ class ItemOverlay(QWidget):
             self.move(area.right() - self.width() - 24, area.bottom() - self.height() - 72)
         self.show()
         self.raise_()
+
+    def show_checking(self, item_name: str) -> None:
+        self.item_name.setText(item_name)
+        self.verdict.setText("CHECKING…")
+        self.explanation.setText("Running the real Path of Building 2 calculation.")
+        self.metrics.setText("")
+        self.warning.setText("Your game stays in the foreground.")
+        self._show()
+
+    def show_evaluation(self, item_name: str, verdict: str, explanation: str,
+                        rows: list[str], warnings: list[str]) -> None:
+        self.item_name.setText(item_name)
+        self.verdict.setText(verdict.replace("_", " "))
+        self.explanation.setText(explanation)
+        self.metrics.setText("\n".join(rows) if rows else "No additional metric rows were available.")
+        self.warning.setText(" · ".join(warnings) if warnings else "Measured by PoB2 · Build state restored.")
+        self._show()
+
+    def show_error(self, title: str, message: str) -> None:
+        self.item_name.setText(title)
+        self.verdict.setText("UNABLE TO CHECK")
+        self.explanation.setText(message)
+        self.metrics.setText("")
+        self.warning.setText("No upgrade recommendation was made.")
+        self._show()
