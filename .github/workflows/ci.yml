@@ -41,7 +41,7 @@ jobs:
       - name: Build portable app folder
         shell: pwsh
         run: |
-          pyinstaller --noconfirm --clean --windowed --name ExileIQ --paths src --collect-submodules exilelens --collect-all PySide6 --collect-all pynput --add-data "vendor/exilelens/runtime/lua;runtime/lua" src/exileiq/app.py
+          pyinstaller --noconfirm --clean --windowed --name ExileIQ --paths src --paths vendor/exilelens/src --collect-submodules exilelens --collect-all PySide6 --collect-all pynput --add-data "vendor/exilelens/runtime/lua;runtime/lua" src/exileiq/app.py
       - name: Include third-party notices
         run: Copy-Item THIRD_PARTY_NOTICES.md dist/ExileIQ/THIRD_PARTY_NOTICES.md
       - name: Upload Windows build
