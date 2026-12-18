@@ -24,6 +24,10 @@ ExileIQ uses pynput 1.8.2 for the opt-in Windows global hotkey and one manually 
 
 PyInstaller 6.22.2 is used to create the Windows one-folder build. PyInstaller is distributed under GPL-2.0-or-later with the bootloader exception. Its license notice is included in third_party_licenses/pyinstaller/COPYING.txt.
 
+## Python runtime
+
+The Windows one-folder build includes the CPython 3.11 runtime under the Python Software Foundation License. The corresponding Python license and incorporated-software notices are copied into the Windows package as PYTHON_LICENSE.txt and PYTHON_LICENSES-incorporated-software.rst.
+
 ## Path of Building Community (PoE2)
 
 Users install Path of Building Community (PoE2) separately. ExileIQ does not redistribute PoB2 or Grinding Gear Games game assets. The local PoB2 installation is invoked as a separate calculation worker.
