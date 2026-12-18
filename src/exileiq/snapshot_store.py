@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from exileiq.models import CharacterSnapshot
+from exileiq.models import CharacterSnapshot, CharacterSummary
 
 
 def default_data_dir() -> Path:
@@ -34,6 +34,25 @@ class SnapshotStore:
         try:
             return json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
+            return None
+
+    def load(self) -> CharacterSnapshot | None:
+        payload = self.load_raw()
+        if not payload:
+            return None
+        try:
+            character = CharacterSummary(**payload["character"])
+            return CharacterSnapshot(
+                character=character,
+                synced_at=payload["synced_at"],
+                equipment=payload.get("equipment", {}),
+                skills=payload.get("skills", []),
+                passives=payload.get("passives", []),
+                available_fields=tuple(payload.get("available_fields", ())),
+                unavailable_fields=tuple(payload.get("unavailable_fields", ())),
+                source=payload.get("source", "unknown"),
+            )
+        except (KeyError, TypeError, ValueError):
             return None
 
     def clear(self) -> None:
