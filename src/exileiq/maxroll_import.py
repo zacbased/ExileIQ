@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 
 
 MAXROLL_URL = re.compile(
-    r"^https?://(?:www\\.)?maxroll\\.gg/poe2/pob/([A-Za-z0-9_-]+)(?:[/?#].*)?$",
+    r"^https?://(?:www\.)?maxroll\.gg/poe2/pob/([A-Za-z0-9_-]+)(?:[/?#].*)?$",
     re.IGNORECASE,
 )
 
