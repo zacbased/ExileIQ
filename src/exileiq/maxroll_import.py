@@ -16,6 +16,13 @@ MAXROLL_URL = re.compile(
 )
 
 
+def _inflate(compressed: bytes) -> bytes:
+    try:
+        return zlib.decompress(compressed)
+    except zlib.error:
+        return zlib.decompress(compressed, -zlib.MAX_WBITS)
+
+
 def decode_pob_share_code(code: str) -> bytes:
     """Decode PoB's URL-safe base64 + zlib XML share-code format."""
     compact = "".join(code.split())
@@ -24,14 +31,14 @@ def decode_pob_share_code(code: str) -> bytes:
     compact += "=" * (-len(compact) % 4)
     try:
         compressed = base64.urlsafe_b64decode(compact.encode("ascii"))
-        xml_bytes = zlib.decompress(compressed)
+        xml_bytes = _inflate(compressed)
     except (ValueError, UnicodeEncodeError, zlib.error) as exc:
         raise ValueError("Maxroll returned data that is not a valid PoB2 share code.") from exc
     try:
         root = ET.fromstring(xml_bytes)
     except ET.ParseError as exc:
         raise ValueError("The downloaded share code did not contain valid PoB2 XML.") from exc
-    if root.tag.lower() not in {"pathofbuilding", "build"}:
+    if root.tag.lower() not in {"pathofbuilding2", "pathofbuilding", "build"}:
         raise ValueError(f"Unexpected PoB2 XML root element: {root.tag}")
     return xml_bytes
 
