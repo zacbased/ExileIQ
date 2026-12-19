@@ -29,14 +29,17 @@ If PowerShell blocks activation, run this in the current terminal, then activate
     Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
     .\.venv\Scripts\Activate.ps1
 
-## 3. Connect your PoB2 build (one time)
+## 3. Connect a Maxroll PoB2 share (one time)
 
 1. Make sure Path of Building Community (PoE2) is installed and updated.
-2. In ExileIQ, choose **Choose PoB2 folder** and select the folder containing the PoB2 application files.
-3. Choose **Choose saved PoB2 build (.xml)** and select your character's saved build from PoB2.
-4. Select **Load calculation engine**.
-5. Wait for the status to say **READY**.
-6. Whenever you start playing, change gear, level up, update skills/passives, or simply want to make sure the baseline is recalculated, click **Update Full Build**. ExileIQ restarts its local PoB2 calculation worker, reloads the selected saved XML and confirms when the refresh is complete.
+2. ExileIQ normally detects the PoB2 installation. If it does not, choose the main **Path of Building Community (PoE2)** folder (not its `Classes` subfolder).
+3. Paste a Maxroll PoB2 share URL such as `https://maxroll.gg/poe2/pob/4w7iom02` into the Maxroll field.
+4. Click **Import Maxroll Build**. ExileIQ downloads the share code, validates and decodes its compressed PoB XML, and saves a local XML copy in its app data folder.
+5. ExileIQ loads the calculation engine using that imported build. Wait for **READY**.
+6. The advanced **Choose saved PoB2 build (.xml)** option remains available for local XML files.
+7. Whenever you start playing, change gear, level up, update skills/passives, or want to recalculate, click **Update Full Build**.
+
+The `.build` file used by PoE2's in-game Build Planner is a different format and is not a PoB calculation baseline. ExileIQ does not silently rename it to XML. Use a Maxroll PoB share link or a genuine PoB2 XML export for now.
 
 ExileIQ remembers both paths. The first PoB2 engine startup can take longer because it loads PoB2's data and calculations into a persistent local worker.
 
@@ -62,7 +65,8 @@ With the virtual environment active:
 ## Troubleshooting
 
 - **PoB2 folder not found:** use **Choose PoB2 folder** and select the actual installation directory, not the desktop shortcut.
-- **Build file not found:** save a build in PoB2 and select the resulting XML file.
+- **Maxroll import fails:** confirm the link is a PoB share URL in the `/poe2/pob/<id>` format and try again. A Maxroll in-game planner `.build` download is not the same as a PoB share.
+- **Local build file:** use the advanced XML picker to select a genuine PoB2 XML file.
 - **Engine fails to start:** update PoB2, verify you selected its PoE2 edition, and check that the pinned ExileLens submodule exists under vendor/exilelens.
 - **Item is unsupported or uncertain:** PoB2 may not support the item/mechanic or the selected build may be incomplete. ExileIQ intentionally does not guess.
 - **No item copied:** make sure Path of Exile 2 is the foreground window and your cursor is over an item when you press the hotkey.
