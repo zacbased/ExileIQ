@@ -7,7 +7,7 @@ from exileiq.maxroll_import import decode_pob_share_code, import_maxroll_build
 
 
 def test_decode_pob_share_code_returns_valid_xml():
-    xml = b'<PathOfBuilding><Build level="80" /></PathOfBuilding>'
+    xml = b'<PathOfBuilding2><Build level="80" /></PathOfBuilding2>'
     code = base64.urlsafe_b64encode(zlib.compress(xml)).decode().rstrip("=")
     assert decode_pob_share_code(code) == xml
 
@@ -18,7 +18,7 @@ def test_decode_rejects_non_share_code():
 
 
 def test_import_maxroll_build_downloads_and_saves_xml(monkeypatch, tmp_path):
-    xml = b'<PathOfBuilding><Build level="80" /></PathOfBuilding>'
+    xml = b'<PathOfBuilding2><Build level="80" /></PathOfBuilding2>'
     code = base64.urlsafe_b64encode(zlib.compress(xml))
     class Response:
         def __enter__(self):
