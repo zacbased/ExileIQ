@@ -6,11 +6,12 @@ from pathlib import Path
 
 from PySide6.QtCore import QSettings, QThread, Qt, Signal
 from PySide6.QtWidgets import (
-    QCheckBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow,
+    QCheckBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
     QMessageBox, QPushButton, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from exileiq.hotkey import HotkeyService
+from exileiq.maxroll_import import import_maxroll_build
 from exileiq.overlay import ItemOverlay
 from exileiq.pob_worker import PobWorker
 
@@ -35,6 +36,24 @@ QCheckBox { spacing: 10px; padding: 7px 2px; }
 QCheckBox::indicator { width: 17px; height: 17px; }
 QLabel#warning { color: #f3c879; }
 """
+
+
+class MaxrollImportThread(QThread):
+    imported = Signal(str)
+    failed = Signal(str)
+
+    def __init__(self, url: str, destination: Path) -> None:
+        super().__init__()
+        self.url = url
+        self.destination = destination
+
+    def run(self) -> None:
+        try:
+            path = import_maxroll_build(self.url, self.destination)
+        except Exception as exc:
+            self.failed.emit(str(exc))
+        else:
+            self.imported.emit(str(path))
 
 
 class MainWindow(QMainWindow):
@@ -160,7 +179,16 @@ class MainWindow(QMainWindow):
         self.build_path_label.setObjectName("muted")
         self.build_path_label.setWordWrap(True)
         setup_box.addWidget(self.build_path_label)
-        choose_build = QPushButton("Choose saved PoB2 build (.xml)")
+        self.maxroll_url_input = QLineEdit()
+        self.maxroll_url_input.setPlaceholderText("Paste Maxroll PoB2 link (maxroll.gg/poe2/pob/...)")
+        self.maxroll_url_input.setClearButtonEnabled(True)
+        setup_box.addWidget(self.maxroll_url_input)
+        self.import_maxroll_button = QPushButton("Import Maxroll Build")
+        self.import_maxroll_button.setObjectName("primary")
+        self.import_maxroll_button.clicked.connect(self._import_maxroll_build)
+        setup_box.addWidget(self.import_maxroll_button, 0, Qt.AlignmentFlag.AlignLeft)
+        self.maxroll_import_thread: MaxrollImportThread | None = None
+        choose_build = QPushButton("Choose saved PoB2 build (.xml) — advanced")
         choose_build.clicked.connect(self._choose_build_file)
         setup_box.addWidget(choose_build, 0, Qt.AlignmentFlag.AlignLeft)
         self.load_engine_button = QPushButton("Load calculation engine")
@@ -284,6 +312,42 @@ class MainWindow(QMainWindow):
             self.pob_path = selected
             self.settings.setValue("engine/pob_path", selected)
             self._refresh_path_labels()
+
+    def _import_maxroll_build(self) -> None:
+        url = self.maxroll_url_input.text().strip()
+        if not url:
+            self.pob_status.setText("Paste your Maxroll PoB2 share link first.")
+            self.maxroll_url_input.setFocus()
+            return
+        if self.maxroll_import_thread is not None and self.maxroll_import_thread.isRunning():
+            return
+        destination = Path.home() / "AppData" / "Local" / "ExileIQ" / "ImportedBuilds"
+        self.import_maxroll_button.setEnabled(False)
+        self.import_maxroll_button.setText("Downloading build…")
+        self.pob_status.setText("Downloading and validating your Maxroll build…")
+        self.maxroll_import_thread = MaxrollImportThread(url, destination)
+        self.maxroll_import_thread.imported.connect(self._on_maxroll_imported)
+        self.maxroll_import_thread.failed.connect(self._on_maxroll_import_failed)
+        self.maxroll_import_thread.finished.connect(self._on_maxroll_import_finished)
+        self.maxroll_import_thread.start()
+
+    def _on_maxroll_imported(self, path: str) -> None:
+        self.build_path = path
+        self.settings.setValue("engine/build_path", path)
+        self._refresh_path_labels()
+        self.pob_status.setText("Maxroll build imported and validated. Loading the calculation engine…")
+        if self.pob_path and Path(self.pob_path).is_dir():
+            self._start_pob_engine()
+        else:
+            self.pob_status.setText("Build imported. Select your Path of Building 2 installation folder, then load the engine.")
+
+    def _on_maxroll_import_failed(self, message: str) -> None:
+        self.pob_status.setText(f"Maxroll import failed: {message}")
+        QMessageBox.warning(self, "Couldn't import Maxroll build", message)
+
+    def _on_maxroll_import_finished(self) -> None:
+        self.import_maxroll_button.setEnabled(True)
+        self.import_maxroll_button.setText("Import Maxroll Build")
 
     def _choose_build_file(self) -> None:
         start = str(Path.home() / "Documents" / "Path of Building (PoE2)" / "Builds")
